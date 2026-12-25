@@ -1,0 +1,57 @@
+{
+  "name": "dsh-plugin-progress-heartbeat",
+  "version": "1.3.2",
+  "description": "A dedicated DSH progress panel with plain-language reports about current thinking and work. The interval adapts from one to two minutes while a task stays unchanged.",
+  "license": "MIT",
+  "author": "zlhehe",
+  "homepage": "https://github.com/zlhehe/dsh-plugin-progress-heartbeat#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zlhehe/dsh-plugin-progress-heartbeat.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zlhehe/dsh-plugin-progress-heartbeat/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "progress",
+    "reporting"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check index.js && node --check lib.js && node --check client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

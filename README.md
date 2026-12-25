@@ -1,0 +1,80 @@
+# Progress reports
+
+A DSH Web GUI plugin that explains **what a long-running task is thinking about and doing**, in plain language — not just a generic “running” indicator.
+
+Reports live in a dedicated **Progress reports** tab at the top of the session. They are not chat messages and are never injected into the main model's context.
+
+## What you see
+
+- **A live panel while work is running**: current phase, turn/step, elapsed time, and a countdown to the next report. When an unchanged task settles into the two-minute rhythm, the panel says so.
+- **A newest-first history of report cards**. Each card shows its number, phase, turn/step, publication time, elapsed time, cadence, and a short natural-language update. For example:
+
+  > **Progress report #4** · Thinking · Turn 4 · Step 12 · 14:32:10
+  > Checking the command entry point and log format to find out why the old reporting logic is still being shown. Next I will fix the profile and load the new logic into the running host.
+  > Elapsed 05:00 · Task unchanged; next report in about 2 minutes
+
+- **Phases**: preparing, thinking, writing a response, executing, and reviewing results.
+- **Localized interface**: labels follow DSH's active language (Chinese or English). Stored report text keeps the wording and language it was generated in.
+- When the turn ends, the session stops, or the plugin is disabled, the live panel and countdown disappear; report history remains. A one-second display clock runs only while this tab is open, mounted, and the task is active.
+
+## Where the wording comes from
+
+This is not a random status message and it does not paste raw reasoning into a card. The host combines:
+
+1. **Durable progress** — recent user requests, todos, committed tool calls and results, the previous report, and pending tool calls.
+2. **Live snippets** — current reasoning and response text from `agent/assistant-stream`. The host keeps only a bounded tail (about 8,000 characters) in memory while the turn is active and discards it when the turn ends or the plugin disposes.
+
+When a report is due, the plugin makes an **independent auxiliary model call** using the session's current model route (no tools, and no message appended to the main conversation). The prompt asks for a plain-language explanation of two to five sentences — roughly 120–360 characters, at most 600 — and a short `task` label in a JSON object. Each report should let a reader who has not seen internal context understand it on its own. The model is guided through this chain, expressed as a coherent paragraph rather than a rigid heading-and-bullet template:
+
+- the user's **goal and background**;
+- **substantive progress completed so far** (omit naturally when there is none, and never present a plan as finished);
+- **what is being thought through or worked on now**, and why it matters to the goal;
+- when the evidence supports it, the **problem, limitation, or open question** and the **next step**; omit these rather than inventing a blocker or risk.
+
+The model must translate shell commands and filenames into actions a user can understand instead of quoting reasoning. It must never invent success, results, or completion percentages, and must reuse the previous `task` label when the task is unchanged, changing it only when the actual sub-goal changes.
+
+This version therefore **incurs additional model calls and token usage**. Calls happen only when a report falls due and use a bounded progress digest rather than re-sending the whole conversation. The resulting report is written only to this plugin's own record, not into the main dialogue.
+
+## Cadence
+
+- The first report falls due about **one minute** after work starts.
+- Each auxiliary summary judges whether the task is the same as at the previous report:
+  - **same** → the next interval grows to **two minutes**, and stays there while the task remains the same;
+  - **changed** → the next interval returns to **one minute**.
+- The rhythm follows the model's normalized task label, not a mechanical count of steps or tool calls. Consecutive reasoning, one long-running command, or one multi-step edit can all count as the same task; if the model judges that the direction or sub-goal genuinely changed, the pace returns to one minute.
+- When the auxiliary model judges that the sub-goal changed, it restores the one-minute interval **from this report**; the label change itself does not trigger an immediate extra report. A new user instruction or todo update instead pulls a slowed countdown back to the boundary “last report + 1 minute”; if that boundary has already passed, the next timer opportunity is eligible to report.
+- Publication time is the anchor, so a slow request never causes a burst of catch-up reports.
+- If the auxiliary call fails or returns invalid output, it retries after 10 seconds, with at most two attempts. After a second failure it publishes a cautious generic status (such as “Thinking through the next step”) rather than claiming specific progress. A failed write keeps state for retry.
+- Timers are owned by the DSH host, independent of whether a browser tab is visible; they are cleared on turn stop or plugin disposal.
+
+## Installation and enabling
+
+Install from the DSH community plugin market once this repository appears there. The market listing is submitted separately through the [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) catalog.
+
+Before the listing is available, install directly from this repository:
+
+1. In DSH, open **Plugin Manager → Add plugin**.
+2. Enter the Git address `https://github.com/zlhehe/dsh-plugin-progress-heartbeat` (or the URL of the `progress-heartbeat.tgz` asset from a GitHub Release).
+3. Install it and open a session if DSH asks you to.
+
+No settings are required and there are no third-party runtime dependencies. If a running DSH does not pick up an installation or upgrade automatically, disable and re-enable the plugin or restart DSH.
+
+For local development, the profile's `dsh.profile.bundles` must include `dsh-plugin-progress-heartbeat`; the included `cordis.patch.yml` inserts the host entry `progress-heartbeat`.
+
+## Implementation and privacy
+
+- `index.js` is the host half: it registers the `progressHeartbeat` live-state projection and the `progressHeartbeatLog` history projection (latest 200 reports), listens for session events and assistant stream frames, and appends a `plugin:progress-heartbeat/report` plugin record when a report is due.
+- `lib.js` holds the side-effect-free projections, cadence/fallback policy, summary prompt, and parsers/validators.
+- `client.js` is loaded by DSH's `window.__ModuleLoader__`. It adds the dedicated tab through the `conversation.view` extension point; it does not patch DSH source or need a build step.
+- The plugin sends the **progress digest** needed for a report to the configured model provider and stores the short report plus task label in the session. It does not persist the full live reasoning buffer; how the rest of the conversation is stored remains governed by DSH's session policy. Consider your provider's data policy before sending project content.
+
+## Development and verification
+
+```powershell
+node --check index.js; node --check lib.js; node --check client.js
+node --test test/projection.test.js test/client.test.js
+```
+
+Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, history projection, and rendering/localization of the independent view.
+
+See [docs/index.md](docs/index.md) for design notes and state shapes. 中文版：[README.zh.md](README.zh.md).
