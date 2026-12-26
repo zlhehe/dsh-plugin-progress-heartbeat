@@ -326,8 +326,7 @@ test('active empty state counts down every second and stops its clock when idle 
   let text = textOf(root)
 
   assert.equal(world.intervalCount(), 1)
-  assert.match(text, /进度汇报/)
-  assert.match(text, /独立面板 · 不进入对话与模型上下文/)
+  assert.doesNotMatch(text, /独立面板|汇报记录|任务运行时，约每分钟|从早到晚/)
   assert.match(text, /任务进行中·正在思考/)
   assert.match(text, /任务进行中·正在思考第 7 步 · 已用时 00:10/)
   assert.doesNotMatch(text, /第 4 轮/)
@@ -417,8 +416,8 @@ test('groups stored reports under the real user question with local numbering, p
   assert.match(text, /已用时 01:00/)
   assert.match(text, /任务未变，约 2 分钟后再汇报/)
   assert.match(text, /任务变化后约 1 分钟再汇报/)
-  assert.match(text, /3 条/)
-  assert.match(text, /从早到晚 · 最新汇报在最下方/)
+  assert.equal(findNode(root, (node) => node.props?.['data-dsh-progress-summary'] !== undefined), undefined)
+  assert.doesNotMatch(text, /从早到晚 · 最新汇报在最下方/)
   assert.match(text, /任务进行中·正在执行第 7 步 · 已用时 04:00/)
   assert.match(text, /距下次汇报02:00/)
   const livePrompt = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-live-prompt'] !== undefined)
@@ -447,10 +446,7 @@ test('groups stored reports under the real user question with local numbering, p
 
   world.switchLocale('en')
   nextText = textOf(mounted.output())
-  assert.match(nextText, /Progress reports/)
-  assert.match(nextText, /Separate panel · not added to chat or model context/)
-  assert.match(nextText, /3 reports/)
-  assert.match(nextText, /Oldest first · newest report at the bottom/)
+  assert.doesNotMatch(nextText, /Progress reports|Separate panel|Oldest first|3 reports/)
   assert.match(nextText, /Question 2/)
   assert.match(nextText, /Question 1/)
   assert.match(nextText, /plus 2 attachments/)
@@ -729,6 +725,57 @@ test('reports open at the newest bottom and follow appends only while the reader
   mounted.update({ view: viewAt(), log: { version: 2, reports: [first, second, third, fourth, fifth, sixth], questions }, running: true })
   assert.equal(scroller.scrollTop, 2600, 'following resumes when the reader returns to the bottom')
   assert.deepEqual(activeKeys(), ['question:2'])
+
+  mounted.unmount()
+  world.dispose()
+})
+
+test('shows only the report scrollport and jump rail, without the removed introduction or report summary', async () => {
+  const world = await createWorld({ locale: 'zh' })
+  const first = report({
+    id: 'ph-q1-1', at: BASE - 180_000, index: 1, requestId: 1, text: '第一组第一条。',
+  })
+  const second = report({
+    id: 'ph-q2-1', at: BASE - 60_000, index: 2, step: 2, requestId: 2, phase: 'tool', text: '第二组第一条。',
+  })
+  const questions = [
+    { id: 1, text: '第一个问题', attachments: 0, truncated: false },
+    { id: 2, text: '第二个问题', attachments: 0, truncated: false },
+  ]
+  const mounted = world.mountView({
+    view: viewAt(),
+    log: { version: 2, reports: [first, second], questions },
+    running: true,
+  })
+  const root = findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-view'] !== undefined)
+  const body = findNode(root, (node) => node.props?.['data-dsh-progress-body'] !== undefined)
+  const scroller = findNode(root, (node) => node.props?.['data-dsh-progress-scroll'] !== undefined)
+  const rail = findNode(root, (node) => node.props?.['data-dsh-progress-rail'] !== undefined)
+
+  assert.ok(body && scroller && rail)
+  const styleNode = findNode(root, (node) => node.props?.['data-dsh-progress-heartbeat-style'] !== undefined)
+  assert.deepEqual(root.props.children, [styleNode, body],
+    'the report body is the only child after the stylesheet, with no introduction above it')
+  assert.deepEqual(body.props.children, [scroller, rail],
+    'the rail remains centered on the report body')
+  for (const attribute of ['chrome', 'summary', 'privacy', 'count']) {
+    assert.equal(findNode(root, (node) => node.props?.[`data-dsh-progress-${attribute}`] !== undefined), undefined,
+      `the removed report header must not render data-dsh-progress-${attribute}`)
+  }
+  assert.equal(findNode(root, (node) => node.props?.id === 'dsh-ph-title' || node.props?.className === 'dsh-ph-head'), undefined)
+  const log = findNode(scroller, (node) => node.props?.className === 'dsh-ph-log')
+  assert.ok(findNode(scroller, (node) => node.props?.['data-dsh-progress-log'] !== undefined),
+    'only the report groups belong to the scrolling area')
+  assert.equal(log.props['aria-label'], '进度汇报')
+
+  const text = textOf(root)
+  assert.doesNotMatch(text, /独立面板|汇报记录|任务运行时，约每分钟整理|从早到晚 · 最新汇报在最下方/)
+
+  const stylesheet = findNode(root, (node) => node.type === 'style').props.children
+  assert.doesNotMatch(stylesheet, /\.dsh-ph-(?:chrome|head|mark|title|intro|privacy|section-head|section-title|report-count|order)\b/)
+  assert.match(stylesheet, /\.dsh-ph-body\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0;/)
+  assert.match(stylesheet, /\.dsh-ph-body\s*\{[^}]*position:\s*relative;/)
+  assert.match(stylesheet, /\.dsh-ph-scroll\s*\{[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/)
 
   mounted.unmount()
   world.dispose()

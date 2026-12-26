@@ -22,9 +22,6 @@ window.__ModuleLoader__.load({
     const messages = {
       zh: {
         tabLabel: '进度汇报',
-        title: '进度汇报',
-        intro: '任务运行时，约每分钟整理一次当前思考或操作；任务没有变化时，间隔自动放慢到 2 分钟。',
-        privacy: '独立面板 · 不进入对话与模型上下文',
         liveTitle: '任务进行中',
         nextLabel: '距下次汇报',
         soon: '正在整理本次汇报…',
@@ -32,9 +29,7 @@ window.__ModuleLoader__.load({
         liveMetaPreparing: '准备中 · 已用时 {elapsed}',
         cadence60: '任务有变化 · 1 分钟节奏',
         cadence120: '任务未变 · 2 分钟节奏',
-        logTitle: '汇报记录',
         reportCount: '{count} 条',
-        oldestFirst: '从早到晚 · 最新汇报在最下方',
         requestLabel: '第 {number} 次提问',
         requestCurrent: '当前',
         legacyLabel: '较早的汇报 · 第 {turn} 轮',
@@ -65,9 +60,6 @@ window.__ModuleLoader__.load({
       },
       en: {
         tabLabel: 'Progress',
-        title: 'Progress reports',
-        intro: 'While a task runs, get a short note about what is being thought through or done about once a minute. If the task stays the same, the interval eases to two minutes.',
-        privacy: 'Separate panel · not added to chat or model context',
         liveTitle: 'Task in progress',
         nextLabel: 'Next report in',
         soon: 'Writing this report…',
@@ -75,9 +67,7 @@ window.__ModuleLoader__.load({
         liveMetaPreparing: 'Preparing · elapsed {elapsed}',
         cadence60: 'Task changed · 1-minute cadence',
         cadence120: 'Same task · 2-minute cadence',
-        logTitle: 'Report history',
         reportCount: '{count} reports',
-        oldestFirst: 'Oldest first · newest report at the bottom',
         requestLabel: 'Question {number}',
         requestCurrent: 'Current',
         legacyLabel: 'Earlier history · turn {turn}',
@@ -131,7 +121,14 @@ window.__ModuleLoader__.load({
   box-sizing: border-box;
   /* ConversationRoot floats the composer over a view that opts into its own
      scrollport. Keep the last card clear of that live height. */
-  padding: 26px 24px calc(var(--dsh-composer-height, 152px) + 16px) 62px;
+  padding: 16px 24px calc(var(--dsh-composer-height, 152px) + 16px) 62px;
+}
+.dsh-ph-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
 }
 .dsh-ph-inner {
   display: flex;
@@ -141,63 +138,6 @@ window.__ModuleLoader__.load({
   margin: 0 auto;
   box-sizing: border-box;
 }
-.dsh-ph-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-.dsh-ph-head-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.dsh-ph-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 42px;
-  height: 42px;
-  margin-top: 1px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, var(--dsw-alias-border-l1));
-  border-radius: 13px;
-  color: var(--dsw-alias-brand-primary);
-  background: linear-gradient(145deg,
-    color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, var(--dsw-alias-bg-layer-1)),
-    color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, var(--dsw-alias-bg-layer-1)));
-  box-sizing: border-box;
-}
-.dsh-ph-mark svg { display: block; width: 22px; height: 22px; }
-.dsh-ph-title {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 28px;
-  letter-spacing: .01em;
-}
-.dsh-ph-intro {
-  max-width: 640px;
-  margin: 4px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: 21px;
-}
-.dsh-ph-privacy {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  max-width: 100%;
-  margin-top: 4px;
-  padding: 5px 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 999px;
-  color: var(--dsw-alias-label-tertiary);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 78%, transparent);
-  font-size: 12px;
-  line-height: 18px;
-  box-sizing: border-box;
-}
-.dsh-ph-privacy svg { display: block; flex: 0 0 auto; width: 12px; height: 12px; }
 .dsh-ph-live {
   display: flex;
   align-items: center;
@@ -285,18 +225,6 @@ window.__ModuleLoader__.load({
 .dsh-ph-count-value.dsh-ph-soon { color: var(--dsw-alias-brand-primary); font-size: 15px; font-weight: 500; line-height: 27px; }
 .dsh-ph-cadence { margin-top: 1px; color: var(--dsw-alias-label-caption); font-size: 12px; line-height: 18px; }
 .dsh-ph-log { min-width: 0; }
-.dsh-ph-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 1px 2px 12px;
-}
-.dsh-ph-section-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 0; }
-.dsh-ph-section-title h3 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 600; line-height: 24px; }
-.dsh-ph-report-count { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
-.dsh-ph-order { color: var(--dsw-alias-label-caption); font-size: 12px; }
 .dsh-ph-groups { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .dsh-ph-group { min-width: 0; }
 .dsh-ph-group + .dsh-ph-group {
@@ -611,9 +539,8 @@ window.__ModuleLoader__.load({
 .dsh-ph-empty-note { max-width: 460px; margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 20px; }
 .dsh-ph-loading { min-height: 110px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 @media (max-width: 640px) {
-  .dsh-ph-scroll { padding: 18px 14px calc(var(--dsh-composer-height, 152px) + 16px) 46px; }
+  .dsh-ph-scroll { padding: 14px 14px calc(var(--dsh-composer-height, 152px) + 16px) 46px; }
   .dsh-ph-rail { left: 8px; }
-  .dsh-ph-title { font-size: 20px; }
   .dsh-ph-live { padding: 13px 14px; }
   .dsh-ph-count { text-align: left; }
   .dsh-ph-list::before { left: 15px; }
@@ -746,14 +673,6 @@ window.__ModuleLoader__.load({
       return h(Icon, { shapes: phaseIcons[phase] ?? phaseIcons.starting })
     }
 
-    const reportMark = [
-      ['path', { d: 'M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v7A2.5 2.5 0 0 1 16.5 15H12l-4 3v-3H7.5A2.5 2.5 0 0 1 5 12.5v-7z' }],
-      ['path', { d: 'M8.5 7.5h7M8.5 11h4.5' }],
-    ]
-    const lockMark = [
-      ['rect', { x: '5', y: '10', width: '14', height: '10', rx: '2.5' }],
-      ['path', { d: 'M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2' }],
-    ]
     const emptyMark = [
       ['circle', { cx: '12', cy: '12', r: '8.5' }],
       ['path', { d: 'M12 7.5v5l3 1.7' }],
@@ -1220,51 +1139,28 @@ window.__ModuleLoader__.load({
         style,
         h(
           'div',
-          {
-            ref: scrollRef,
-            className: 'dsh-ph-scroll',
-            'data-dsh-progress-scroll': '',
-            onScroll: syncActiveFromViewport,
-          },
+          { className: 'dsh-ph-body', 'data-dsh-progress-body': '' },
           h(
             'div',
-            { className: 'dsh-ph-inner' },
+            {
+              ref: scrollRef,
+              className: 'dsh-ph-scroll',
+              'data-dsh-progress-scroll': '',
+              onScroll: syncActiveFromViewport,
+            },
             h(
-              'header',
-              { className: 'dsh-ph-head' },
+              'div',
+              { className: 'dsh-ph-inner dsh-ph-scroll-inner' },
+              livePanel,
               h(
-                'div',
-                { className: 'dsh-ph-head-main' },
-                h('span', { className: 'dsh-ph-mark', 'aria-hidden': 'true' }, h(Icon, { shapes: reportMark })),
-                h(
-                  'div',
-                  null,
-                  h('h2', { className: 'dsh-ph-title', id: 'dsh-ph-title' }, t('title')),
-                  h('p', { className: 'dsh-ph-intro' }, t('intro')),
-                ),
+                'section',
+                { className: 'dsh-ph-log', 'aria-label': t('tabLabel') },
+                content,
               ),
-              h(
-                'span',
-                { className: 'dsh-ph-privacy', 'data-dsh-progress-privacy': '' },
-                h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, lockMark.map(([tag, attrs], index) => h(tag, { key: index, ...attrs }))),
-                t('privacy'),
-              ),
-            ),
-            livePanel,
-            h(
-              'section',
-              { className: 'dsh-ph-log', 'aria-labelledby': 'dsh-ph-title' },
-              h(
-                'div',
-                { className: 'dsh-ph-section-head' },
-                h('div', { className: 'dsh-ph-section-title' }, h('h3', null, t('logTitle')), reports.length > 0 ? h('span', { className: 'dsh-ph-report-count', 'data-dsh-progress-count': '' }, t('reportCount', { count: reports.length })) : null),
-                reports.length > 1 ? h('span', { className: 'dsh-ph-order' }, t('oldestFirst')) : null,
-              ),
-              content,
             ),
           ),
+          rail,
         ),
-        rail,
       )
     }
     ProgressReportView.displayName = 'ProgressReportView'
