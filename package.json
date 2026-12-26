@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-progress-heartbeat",
   "version": "1.6.0",
-  "description": "A dedicated DSH progress panel with plain-language reports about current thinking and work. The interval adapts from one to two minutes while a task stays unchanged.",
+  "description": "专用的 DSH 进度面板：用自然语言汇报当前正在思考和处理的事项；任务保持不变时，汇报间隔会从 1 分钟自动调整为 2 分钟。",
   "license": "MIT",
   "author": "zlhehe",
   "homepage": "https://github.com/zlhehe/dsh-plugin-progress-heartbeat#readme",
@@ -35,7 +35,8 @@
     "docs",
     "icon.svg",
     "README.md",
-    "README.zh.md"
+    "README.zh.md",
+    "README.en.md"
   ],
   "scripts": {
     "test": "node --test",

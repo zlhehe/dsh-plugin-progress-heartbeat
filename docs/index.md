@@ -1,26 +1,28 @@
-# Progress reports — design notes
+# 进度汇报——设计说明
 
-This plugin gives a running DSH task a readable voice. Instead of exposing the last line of internal reasoning or only showing an elapsed-time pill, it periodically asks a tool-free auxiliary model call to explain the current objective, progress, and next step in plain language. Reports are viewed in a **separate session tab named Progress reports**.
+[简体中文](index.md) | [English](index.en.md)
 
-## Boundaries
+本插件让运行中的 DSH 任务拥有一个可读的“声音”。它不再只暴露内部推理的最后一行，或只显示一枚已用时的标签，而是定期通过一次不带工具的辅助模型调用，用自然语言说明当前的目标、进展与下一步。汇报显示在一个名为 **「进度汇报」** 的独立会话标签页中。
 
-- The plugin does not modify DSH source, replace `conversation.composer.dock`, or register a chat-node renderer. Its browser artifact uses `ctx.slots.inject('conversation.view', ...)`, adding the `progress-heartbeat` tab beside Conversation, Trajectory, and the other views.
-- Report records are stored through the host's normal `appendPluginRecord` path, but they are not user/assistant messages. The plugin never sends them to the main agent or uses them as tool output.
-- Both projections are marked `wire.summary: false`. Their state is read by the separate tab, not folded into conversation context by this plugin.
-- The auxiliary call does use the configured model provider and therefore consumes tokens; see [Model call](#model-call).
+## 边界
 
-## Pieces
+- 插件不修改 DSH 源码，不替换 `conversation.composer.dock`，也不注册聊天节点渲染器。其浏览器产物使用 `ctx.slots.inject('conversation.view', ...)`，在「对话」「轨迹」等视图旁增加 `progress-heartbeat` 标签页。
+- 汇报记录通过宿主常规的 `appendPluginRecord` 路径保存，但它们不是用户或助手消息。插件绝不会把汇报发送给主 Agent，也不会把它用作工具输出。
+- 两个投影均标记为 `wire.summary: false`。它们的状态只由独立标签页读取，本插件不会把它们并入对话上下文。
+- 辅助调用确实会使用配置的模型提供方，因此会消耗 Token；详见[模型调用](#模型调用)。
 
-| Piece | Responsibility |
+## 组成部分
+
+| 组成部分 | 职责 |
 | --- | --- |
-| `lib.js` | Pure state/projection schemas and folding, digest assembly, model prompts, summary parsing, fallback wording, and report-log folding. |
-| `index.js` | Host plugin `progress-heartbeat`. Registers projections, tracks live work per session, schedules timers, calls the model, and appends report records. |
-| `client.js` | Browser artifact. Adds and renders the independent tab; it never schedules reports, writes data, or calls a model. |
-| `locale/en.json`, `locale/zh.json` | Metadata shown by DSH. Interface strings are localized inside `client.js`. |
+| `lib.js` | 纯函数式的状态／投影结构与折叠、摘要组装、模型提示词、摘要解析、降级文案，以及汇报日志的折叠。 |
+| `index.js` | 宿主插件 `progress-heartbeat`。注册投影，跟踪每个会话的实时工作，调度计时器，调用模型，并追加汇报记录。 |
+| `client.js` | 浏览器产物。添加并渲染独立标签页；它从不定时汇报、写数据或调用模型。 |
+| `locale/en.json`、`locale/zh.json` | DSH 展示的元数据。界面文案的本地化在 `client.js` 内完成。 |
 
-## Host data
+## 宿主数据
 
-`progressHeartbeat` is a session projection with `stateVersion: 3`:
+`progressHeartbeat` 是一个 `stateVersion: 3` 的会话投影：
 
 ```js
 {
@@ -31,9 +33,9 @@ This plugin gives a running DSH task a readable voice. Instead of exposing the l
 }
 ```
 
-When active, `phase` is one of `starting`, `thinking`, `answering`, `tool`, or `reviewing`. `pending` holds the ids of tool calls whose results have not arrived. `nextReportAt` is either `lastReportAt + intervalMs` or, before the first report, `startedAt + 60_000`. Invalid states are rejected by the schema; unrelated events return the same state reference. A finished turn folds back to the initial idle state.
+任务进行中时，`phase` 为 `starting`、`thinking`、`answering`、`tool` 或 `reviewing` 之一。`pending` 保存尚未收到结果的工具调用 ID。`nextReportAt` 等于 `lastReportAt + intervalMs`；在首次汇报之前，它等于 `startedAt + 60_000`。无效状态会被结构校验拒绝；无关事件返回同一个状态引用。回合结束后会折叠回最初的空闲状态。
 
-`progressHeartbeatLog` is a second, lightweight projection (`stateVersion: 2`). Reports stay ordered oldest to newest and only the latest **200** valid reports are kept:
+`progressHeartbeatLog` 是第二个轻量投影（`stateVersion: 2`）。汇报始终按从旧到新排列，且只保留最近 **200** 条有效汇报：
 
 ```js
 {
@@ -44,9 +46,9 @@ When active, `phase` is one of `starting`, `thinking`, `answering`, `tool`, or `
 }
 ```
 
-`questions` holds bounded, display-only previews of **real user questions** and `requestId` links each report to the latest one. It gives the tab durable history and question context independently of the live countdown, which disappears when a turn ends. Version 1 logs are treated as stale and replaced by a fresh version-2 projection when the next event is folded.
+`questions` 保存 **真实用户提问** 的有界展示用预览，`requestId` 把每条汇报关联到最近一次真实提问。它为标签页提供持久的历史记录和提问上下文，而不依赖回合结束后就会消失的实时倒计时。版本 1 的日志会被视为过期，并在下一次事件折叠时替换成全新的版本 2 投影。
 
-The durable record appended for each report is:
+每条汇报追加的持久记录如下：
 
 ```js
 type: 'plugin:progress-heartbeat/report'
@@ -56,73 +58,73 @@ data: {
 }
 ```
 
-`at` is publication time. `index` is the report number within the turn; `intervalMs` is the interval that begins at this report; `nextReportAt` must equal `at + intervalMs`. The log ignores invalid, duplicate, or out-of-order records.
+`at` 是发布时间；`index` 是汇报在所属回合内的序号；`intervalMs` 是从这条汇报开始生效的间隔；`nextReportAt` 必须等于 `at + intervalMs`。日志会忽略无效、重复或乱序的记录。
 
-## Question attribution and legacy history
+## 提问归属与旧版历史
 
-- Only `user/message` events whose `data.source.kind === 'user'` create a question. Runtime reminders, automatic goal continuations, tool results, and other non-user messages never start a new group. Steering messages are user questions even when they arrive in the middle of a DSH turn.
-- `readUserQuestion` reads string or block-array content, collects text blocks, counts other blocks as attachments, collapses whitespace, and keeps at most **240 Unicode code points**. It stores `{ id, text, attachments, truncated }`; empty/whitespace-only messages without attachments are ignored, and attachment payloads are never copied.
-- The projection numbers real questions in order within the session. A report is attributed to the latest question seen before it, even across an automatic turn/start. If no real user question has been seen, `requestId` is `null`. Once a question exists, a report without that link is considered malformed.
-- When 200 reports are exceeded, old questions are dropped too. Only questions referenced by retained reports, plus the current latest question, remain, so the preview storage stays bounded.
-- Existing reports with `requestId: null` are v1.3.2-and-earlier history. The UI keeps them in separate “Earlier history · turn N” groups (by their original turn) and never mixes them with an attributed question. Old logs do not gain invented question text.
+- 只有 `data.source.kind === 'user'` 的 `user/message` 事件才会创建提问。运行时提醒、自动目标续行、工具结果以及其他非用户消息都不会开启新的分组。即使引导消息（steering message）是在 DSH 回合中途到达，它也算用户提问。
+- `readUserQuestion` 会读取字符串或块数组形式的内容，收集文本块，把其他块计为附件，折叠空白，并最多保留 **240 个 Unicode 码点**。它保存 `{ id, text, attachments, truncated }`；空字符串、仅含空白且没有附件的消息会被忽略，附件内容绝不会被复制。
+- 投影按真实提问在会话内出现的顺序编号。每条汇报归属于它之前最近一次真实提问，即使中间跨过自动的 `turn/start` 也是如此。如果尚未出现真实用户提问，`requestId` 为 `null`；一旦已经存在提问，缺少该关联的汇报就会被视为格式错误。
+- 超过 200 条汇报时，旧提问也会被丢弃。只有仍被保留汇报引用的提问以及最新的当前提问会被留下，从而限制预览存储的大小。
+- `requestId: null` 的既有汇报属于 v1.3.2 及更早版本的历史。界面会把它们按原回合分别放在“较早的汇报 · 第 N 轮”分组里，不会混入任何已归属的提问，也不会为旧日志编造提问原文。
 
-## Inputs available to the auxiliary call
+## 辅助调用可用的输入
 
-The reporter watches durable session events and `agent/assistant-stream`. The pure `collectProgressDigest` builds a bounded view from:
+汇报器监听持久会话事件与 `agent/assistant-stream`。纯函数 `collectProgressDigest` 从以下材料组装一份有界摘要：
 
-- up to four recent real user requests (each about 900 characters);
-- up to sixteen current todo items with statuses;
-- the last report's `taskKey` and `text` when it belongs to the current turn;
-- visible events since the current turn or last report: up to eighteen timeline entries, with the middle summarized if necessary. Tool results are clipped and arguments are described with an allowlist of readable fields rather than blindly included;
-- the six pending tool actions and their readable descriptions;
-- the current step's reasoning tail (last 3,200 characters) and reply draft tail (last 1,200 characters);
-- current phase and elapsed time.
+- 最多最近四次真实用户请求（每次约 900 个字符）；
+- 当前最多十六项待办及其状态；
+- 上一次汇报的 `taskKey` 与 `text`（当其属于当前回合时）；
+- 自当前回合或上一次汇报以来的可见事件：最多十八条时间线条目，必要时概括压缩中间部分。工具结果会被截断，参数会按可读字段白名单描述，而不会不假思索地全部加入；
+- 六个待处理的工具操作及其可读描述；
+- 当前步骤的推理尾部（最多最后 3,200 个字符）与回复草稿尾部（最多最后 1,200 个字符）；
+- 当前阶段与已用时间。
 
-Live text is kept in process memory as ephemeral tails capped at **8,000 characters per buffer**. The host resets it on new steps/turns and discards trackers, buffers, and timers when a turn ends, the session is detached, or the plugin disposes. Only the model-written summary and semantic task label go into the durable report. See the privacy caveat in [README.zh.md](../README.zh.md): normal DSH persistence of the conversation is separate.
+实时文本仅以临时尾部缓冲保存在进程内存中，每个缓冲区的上限为 **8,000 个字符**。宿主在网络新步骤或新回合时重置它；回合结束、会话分离或插件卸载时，会丢弃对应的跟踪器、缓冲区和计时器。只有模型撰写的摘要与语义任务标签会进入持久汇报。隐私方面的注意事项见 [README.md](../README.md)：完整会话的持久化仍由 DSH 正常策略单独管理。
 
-## Model call
+## 模型调用
 
-At the due time, `summarizeProgress` resolves the provider/model from the session agent's current selection (or `agentDefaultModel.currentSelection()` before one exists), then obtains `ctx.llm.prepareCall` with `maxTokens: 1000`. It selects the lightest advertised reasoning effort (`off`/`none`/`disabled`/`minimal`/`low`, then the default, then the first), and streams a single user prompt with a system instruction. The request uses the session id and `purpose: 'progress-heartbeat'`; it supplies no tools.
+到了应汇报的时间，`summarizeProgress` 会从会话 Agent 当前选择的模型确定提供方和模型（尚无选择时使用 `agentDefaultModel.currentSelection()`），随后以 `maxTokens: 1000` 调用 `ctx.llm.prepareCall`。它会选择提供方声明中最轻的推理强度（依次为 `off`／`none`／`disabled`／`minimal`／`low`，然后是默认值，最后是第一个可用项），并流式发送一条用户提示词，同时附带系统指令。请求使用会话 ID 和 `purpose: 'progress-heartbeat'`，且不提供任何工具。
 
-The system prompt asks for an independent plain-language update of two to five sentences (normally about 120–360 characters, at most 600). It guides the model through a coherent chain of information — user goal and context, substantive progress completed so far, what is being thought through or worked on now, then any evidenced problem, limitation, or next step — while explicitly allowing it to omit parts unsupported by the digest. Headings, bullets, template phrasing, invented blockers, and invented success are forbidden. It also requires translating internal commands and filenames into user-readable actions, not quoting internal drafts, omitting secrets, and reusing the previous semantic `task` label when the same work continues. The response must be JSON in this shape, with fences or a short wrapper tolerated:
+系统提示词要求给出一段独立、易懂的自然语言更新，共 2–5 句（通常约 120–360 个字符，最多 600 个字符）。它会引导模型按一条连贯的线索组织信息：用户目标与背景、迄今已完成的实质进展、当前正在思考或推进的事情，然后是在有证据时说明的问题、限制或下一步；同时明确允许省略摘要中没有依据的部分。禁止使用标题、分点、模板化套话，禁止编造阻塞或成功。它还要求把内部命令和文件名转述成用户可理解的动作，不引用内部草稿，省略秘密，并在同一工作持续时沿用上一次的语义 `task` 标签。响应必须采用如下结构的 JSON；允许使用代码围栏或简短的外层包装：
 
 ```json
 { "task": "稳定的当前任务短语", "summary": "可直接展示给用户的自然语言进度汇报" }
 ```
 
-`parseSummaryResponse` normalizes the task label by Unicode normalization, lower-casing, and removing spaces/punctuation for comparison, and sanitizes formatting/newlines from the summary. It rejects non-JSON output, tool-call requests, truncated (`max-tokens`) responses, error/aborted finishes, empty text, and raw prose after the retries below. Plain internal reasoning is never accepted as a report. Only the sanitized text and task key are returned from the call.
+`parseSummaryResponse` 会对任务标签做 Unicode 规范化、转小写并移除空白与标点以便比较，同时清理摘要中的格式与换行。在有限的重试之后，它仍会拒绝非 JSON 输出、工具调用请求、因 `max-tokens` 被截断的响应、以错误或中止结束的响应、空文本及原始散文。纯内部推理永远不会被当作汇报接受。该调用只返回清理后的文本和任务键。
 
-The fallback uses only safe digest material to produce a cautious generic sentence. It may say that the assistant is organizing a reply or carrying out an operation; it does not leak raw reasoning or make claims of completion.
+降级路径只使用安全的摘要材料生成一句谨慎的通用说明。它可以说助手正在组织回复或正在执行操作，但不会泄露原始推理，也不会声称任务已完成。
 
-## Timing, retry, and task identity
+## 计时、重试与任务身份
 
-Constants: `BASE_INTERVAL_MS = 60_000`, `REPEAT_INTERVAL_MS = 120_000`, `RETRY_MS = 10_000`, `MAX_SUMMARY_ATTEMPTS = 2`, timeout `30_000 ms`, report log limit `200`.
+常量：`BASE_INTERVAL_MS = 60_000`、`REPEAT_INTERVAL_MS = 120_000`、`RETRY_MS = 10_000`、`MAX_SUMMARY_ATTEMPTS = 2`，超时为 `30_000 ms`，汇报日志上限为 `200`。
 
-1. `turn/start` creates a fresh active state with the first due time one minute later. Steps, reasoning, tool calls, and phase changes do **not** move that time.
-2. When the timer fires, the reporter sets its in-flight guard, builds the digest, and invokes the auxiliary model. The model returns a summary plus a normalized semantic task label.
-3. `commitReport` chooses the next interval: **120 seconds** when that label equals the previous report's label (both already normalized); otherwise **60 seconds**. First report: one minute. A changed label therefore resets the next interval to one minute *from this report*; it does not immediately publish an extra report.
-4. The report is anchored at `Math.max(now, state.nextReportAt)`, the moment it is actually committed. A slow model delays publishing rather than back-dating it or causing catch-up bursts.
-5. If a summary attempt fails (network error, timeout after 30 seconds, tool request, truncated reply, invalid JSON/text), the tracker waits 10 seconds and tries again. After two failed attempts it writes the cautious local fallback instead. The summary is not accepted after a timeout when a late reply could still arrive.
-6. A failed write retries after 10 seconds, retaining the previous report baseline. Only one report/summary operation can be in flight per session.
-7. Ending the turn, disposing the plugin, or replacing a session tracker aborts an active call and prevents a late write. A new user instruction or a non-empty todo update pulls a two-minute wait back to the one-minute boundary measured from the last report (if that boundary has already passed, the next timer opportunity is eligible immediately). Runtime reminders and other non-user messages do not reset it.
+1. `turn/start` 会创建一个新的活动状态，首次应汇报时间为 1 分钟之后。步骤、推理、工具调用与阶段变化**不会**移动这个时间。
+2. 计时器触发时，汇报器设置“调用进行中”保护，组装摘要，然后调用辅助模型。模型返回一段摘要以及规范化后的语义任务标签。
+3. `commitReport` 选择下一次间隔：该标签与上一条汇报的标签相同（两者均已规范化）时为 **120 秒**，否则为 **60 秒**。首次汇报后为 1 分钟。因此，标签变化只会从**本次汇报**起把下一次间隔重置为 1 分钟，不会立刻额外发布一条汇报。
+4. 汇报以 `Math.max(now, state.nextReportAt)` 为锚点，即它实际被提交的时刻。较慢的模型只会推迟发布，不会倒填发布时间，也不会引发补发潮。
+5. 如果某次摘要尝试失败（网络错误、30 秒后超时、请求工具、回复被截断、JSON／文本无效），跟踪器会等待 10 秒后重试。两次尝试都失败后，它会写入谨慎的本地降级文案。请求一旦超时，就不会再接受可能迟到的回复。
+6. 写入失败会在 10 秒后重试，并保留上一次汇报作为基线。每个会话同一时间只能有一个汇报／摘要操作在进行。
+7. 回合结束、插件卸载或替换会话跟踪器时，会中止正在进行的调用，并阻止迟到的写入。新的用户指令或非空的待办更新，会把两分钟等待拉回从上次汇报起算的 1 分钟边界；如果该边界已经过去，下一次计时机会就可以立即汇报。运行时提醒及其他非用户消息不会重置该计时。
 
-`foldProgress` independently revalidates this cadence when durable events replay: a report record must match the current turn and next sequential index, not precede the due time, and carry the interval implied by comparing its task key with the previous report. This lets a reloaded host restore a live tracker from the session log without counting old records twice or fast-forwarding an unchanged task back to one minute.
+当持久事件重放时，`foldProgress` 会独立地重新校验这套节奏：汇报记录必须匹配当前回合、序号连续递增、不早于应汇报时间，并带有“与上一条汇报比较任务键”所决定的间隔。这样，重载后的宿主可以从会话日志恢复实时跟踪器，而不会重复计数旧记录，也不会把任务未变的两分钟节奏错误地快进回 1 分钟。
 
-## Browser view
+## 浏览器视图
 
-`client.js` registers `{ id: 'progress-heartbeat', order: 10, label: localized tab label }` through `conversation.view`, and injects its component with `sessions`, `session`, `projections`, and `locale` services. It reads `progressHeartbeat`, `progressHeartbeatLog`, and the runtime's `running` flag.
+`client.js` 通过 `conversation.view` 注册 `{ id: 'progress-heartbeat', order: 10, label: 本地化标签 }`，并为其组件注入 `sessions`、`session`、`projections` 与 `locale` 服务。它读取 `progressHeartbeat`、`progressHeartbeatLog` 及运行时的 `running` 标志。
 
-- While active, a live header shows the phase badge, step, elapsed time, a countdown to the next report, and the latest question's number, Current badge, and preview. It distinguishes an unchanged task's two-minute rhythm from a one-minute rhythm.
-- History is grouped by question. A group header shows “Question N” (or the legacy “Earlier history · turn N”), the Current badge when the task is active on the latest question, the bounded prompt preview with attachment count, and how many reports it contains. Groups are ordered chronologically by their first report; reports inside a group keep oldest-to-newest order, numbered locally from #1 top to #n bottom. Thus the newest report is always at the bottom, like the conversation. Total report count remains global. Each card displays its group-local number, localized phase, step, local publication time, text, elapsed time at publication, and cadence footnote. Stored wording and phase stay fixed when UI language changes or later reports arrive.
-- With two or more question groups, a report jump rail appears at the left edge with one mark per question in the same chronological order. Each mark is a real button with a localized accessible label and targets the group's first report (#1). Clicking it (or pressing Enter/Space while focused) marks the group active and scrolls the report body so that first card is 18 px below the viewport top (`scrollTop + anchor.top - scroller.top - 18`). Focus or hover opens a small preview of the question and that first report's number, phase, time, and bounded excerpt. The rail has its own scroll area when history is long, with edge fades. A recent jump keeps its selected group while the scroll settles; scrolling the rail alone does not change the selection.
-- The view opts into ConversationRoot's composer-overlay layout with `data-conversation-composer-overlay` and `isolation: isolate`. ConversationRoot can then constrain the conversation's outer scroll body and this view gets a real viewport-height flex column; `.dsh-ph-scroll` is its only vertical report scroller, with bottom padding for `--dsh-composer-height`. The old outer root can retain a nonzero `scrollTop` after hot reload, so its ref resets that value to zero. Without these guards the content and rail shift out of the viewport. The rail is a sibling of the scroller inside the fixed root, so it stays centred while reports scroll. The jump is smooth unless reduced motion is requested.
-- The measured layout effect runs when the question/report signature changes. On the first measured layout, and whenever the reader is following the tail, it aligns `scrollTop` with `scrollHeight` so the newest report is visible at the bottom. A scroll event computes `scrollHeight - scrollTop - clientHeight`; within 24 px of the bottom counts as following the tail, otherwise it is suspended. While suspended, appending reports leaves the viewport where it is; returning to the bottom resumes following. When the jump is still pending, the scroll handler preserves the chosen group until its anchor reaches the reading band. This uses the same top-to-bottom model as the chat view.
-- Header metadata uses the existing locale service, re-rendering labels in Chinese or English. The reports themselves are not translated after storage.
-- A one-second clock runs only while the component is mounted, the session is running, and the projection is active. The host owns the reporting timer; hiding the tab or closing the browser does not pause or duplicate report generation.
-- Accessibility: the active view exposes the live status text, each report as a list item with readable label, and a persistent polite live region that announces new committed reports rather than ticking counters. When idle/stopped, the countdown is removed while stored cards remain readable.
+- 任务活动期间，实时头部显示阶段徽标、步骤、已用时间、距下次汇报的倒计时，以及最新提问的编号、“当前”徽标和预览；它区分任务未变的 2 分钟节奏与 1 分钟节奏。
+- 历史按提问分组。组头显示“第 N 次提问”（或旧版的“较早的汇报 · 第 N 轮”）、最新提问正在运行时显示的“当前”徽标、带附件数量的有界原文预览，以及该组汇报条数。分组按首条汇报的时间先后排列；组内汇报保持从旧到新、从上到下排列，从顶部的 #1 编号到底部的 #n。因此**最新汇报始终位于底部**，和对话页一致。总汇报数仍为全局计数。每张卡片显示组内编号、本地化阶段、步骤、本地发布时间、正文、发布时的已用时间及节奏脚注。界面语言变化或后续汇报到达时，已存储文案与阶段保持当时的原样。
+- 有两个或更多提问分组时，左侧出现一列汇报跳转刻度，每个提问对应一个刻度，顺序与分组的时间顺序一致。每个刻度都是带本地化无障碍标签的真实按钮，目标是该组的首条汇报（#1）。点击它（或聚焦后按回车／空格）会把该组标为活动组，并滚动汇报正文，使首张卡片位于视口顶部下方 18 px 处（`scrollTop + anchor.top - scroller.top - 18`）。聚焦或悬停会打开一个预览，显示它所属的提问，以及该组首条汇报的编号、阶段、时间和有界摘录。历史较长时，跳转栏有自己的滚动区域，边缘带淡出效果。刚完成跳转后，在滚动稳定期间会保留所选分组；仅滚动跳转栏不会改变选择。
+- 该视图通过 `data-conversation-composer-overlay` 与 `isolation: isolate` 采用 ConversationRoot 的输入区浮层布局。ConversationRoot 随后可以约束会话的外层滚动体，而该视图获得一个真正与视口同高的纵向弹性列；`.dsh-ph-scroll` 是它唯一的纵向汇报滚动容器，底部为 `--dsh-composer-height` 留出内边距。热重载后，旧的外层根元素可能残留非零 `scrollTop`，因此其 ref 会把这个值重置为零。没有这些保护时，内容与跳转栏都会移出视口。跳转栏与滚动容器同为固定根元素内的兄弟节点，所以汇报滚动时它始终居中。除非用户要求减少动效，跳转采用平滑滚动。
+- 测量布局的 effect 会在提问／汇报签名变化时运行。首次测量布局以及读者正跟随尾部时，它会把 `scrollTop` 对齐到 `scrollHeight`，让最新汇报显示在底部。滚动事件会计算 `scrollHeight - scrollTop - clientHeight`；距底部 24 px 以内视为正在跟随尾部，否则暂停跟随。暂停期间追加汇报不会移动视口；滚回底部后恢复跟随。当跳转尚待完成时，滚动处理器会保留选中的分组，直到其锚点到达阅读区域。这与对话页使用同一套从上到下的模型。
+- 头部元数据使用既有的本地化服务，以中文或英文重新渲染标签；已保存的汇报正文在存储后不再翻译。
+- 1 秒时钟仅在组件已挂载、会话正在运行且投影处于活动状态时运行。汇报计时器由宿主所有；隐藏标签页或关闭浏览器不会让汇报生成暂停或重复。
+- 无障碍方面，活动视图会暴露实时状态文本，每条汇报作为带可读标签的列表项，并有一个持久的、礼貌模式的 live region 播报新提交的汇报，而不是每次倒计时变化都播报。空闲或停止时倒计时被移除，但已存卡片仍可阅读。
 
-## Verification and limits
+## 验证与局限
 
-Automated tests in `test/projection.test.js` cover projection validation/folding, semantic summary parsing and fallback, same-task backoff, changed-task reset, user/todo boundary behavior, one in-flight request, retries, timeouts, late errors after abort, write failure recovery, hydration, disposal, and host wiring. `test/client.test.js` mounts the real browser artifact against a lightweight hook harness to check the sole `conversation.view` registration, localization, countdown behavior, chronological question grouping and legacy fallback, one jump mark per question, labels, first-report previews, active marker, focus/hover dismissal, that clicking targets only the anchor of report #1 and computes the expected scroll position, opening at the newest bottom, following new reports only while the reader stays at the bottom, and the composer-overlay scrollport contract, plus stable wording and idle/loading states.
+`test/projection.test.js` 中的自动测试覆盖投影校验与折叠、语义摘要解析与降级、同任务退避、变更任务重置、用户／待办边界行为、同一时间只允许一个进行中的请求、重试、超时、中止后迟到的错误、写入失败恢复、状态恢复、卸载以及宿主接线。`test/client.test.js` 借助轻量 Hook 测试装置挂载真实浏览器产物，检查唯一的 `conversation.view` 注册、本地化、倒计时行为、按提问分组的时间顺序及旧版回退、每个提问一个跳转刻度、标签、首条汇报预览、活动标记、聚焦／悬停关闭、点击只定位到 #1 锚点并计算预期滚动位置、打开时位于最新底部、仅当读者停留底部时跟随新汇报、输入区浮层滚动视口契约，以及稳定的文案与空闲／加载状态。
 
-The real desktop check must confirm three things beyond unit tests: the loaded bundle exposes a separate tab (not a chat card or dock), reports are actually grouped under the corresponding user question and survive reload, and a running task publishes natural-language model summaries. Historical v1/v2 records remain valid as plain history, but their wording reflects the old extract-based implementation; only reports produced after v1.3 is loaded represent the summarized behaviour.
+除单元测试外，真实桌面检查还必须确认三点：已加载的包暴露的是独立标签页（不是聊天卡片或停靠栏）；汇报确实按对应用户提问分组并在重载后保留；运行中的任务会发布模型撰写的自然语言摘要。历史 v1/v2 记录作为普通历史仍然有效，但它们的措辞反映的是早期基于摘录的实现；只有加载 v1.3 之后生成的汇报才代表摘要式行为。

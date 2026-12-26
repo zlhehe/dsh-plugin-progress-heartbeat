@@ -1,98 +1,102 @@
-# Progress reports
+# 进度汇报
 
-A DSH Web GUI plugin that explains **what a long-running task is thinking about and doing**, in plain language — not just a generic “running” indicator.
+[简体中文](README.md) | [English](README.en.md)
 
-Reports live in a dedicated **Progress reports** tab at the top of the session. They are not chat messages and are never injected into the main model's context.
+一个 DSH Web GUI 插件：长任务运行期间，用自然语言告诉你它**正在思考什么、正在做什么**，而不只是显示一个“运行中”的指示器。
 
-## What you see
+汇报集中在会话顶部新增的 **「进度汇报」** 标签页里，不插入主对话，也不会作为消息进入主模型的上下文。
 
-- **A live panel while work is running**: current phase, step, elapsed time, a countdown to the next report, and the number and short preview of the question being answered. When an unchanged task settles into the two-minute rhythm, the panel says so.
-- **History grouped by the real user question**. Each group shows a question number, a preview of the user's wording (up to 240 characters, then an ellipsis; attachments are counted but not copied), a Current badge, and its report count. Like the conversation page, questions run from top to bottom in chronological order, with newer questions below. Within a group, reports are numbered from #1 downward, so the **newest report is at the very bottom**. Numbering restarts at #1 for each question. For example:
+## 你会看到什么
 
-  > **Question 1** · 2 reports
-  > Put the progress reports in chronological order, with old reports above and the newest report at the bottom.
+会话页顶部会多出一个「进度汇报」标签：
+
+- **运行中的实时面板**：显示当前阶段、第几步、已用时、距下次汇报的倒计时，以及这次提问的编号和简短预览；任务未变而进入两分钟节奏时会明确标出。
+- **按提问分组的历史汇报**：每次真实提问是一组，组头显示“第 N 次提问”、用户原文预览（最多 240 个字符，超出用省略号；附件只显示数量）、“当前”标签和组内条数。和对话页一样，提问从上到下按先后排列，较新的提问在下方；同组内从 #1 往下编号，**最下方是最新汇报**。编号从 #1 重新开始，因此不同提问的汇报不会混在一起。例如：
+
+  > **第 1 次提问**　2 条
+  > 帮我把进度汇报改成从上到下排列，旧汇报在上，最新汇报在最下面。
   >
-  > **Progress report #1** · Thinking · Step 4 · 14:30:10
-  > Checking the report list order and scroll container so the oldest report stays at the top.
-  > Elapsed 01:00 · Task changed; next report in about 1 minute
+  > **进度汇报 #1**　思考中　第 4 步　14:30:10
+  > 正在核对汇报列表的排序和滚动容器，目标是让最早的汇报留在上方。
+  > 已用时 01:00 · 任务变化后约 1 分钟再汇报
   >
-  > **Progress report #2** · Working · Step 8 · 14:31:10
-  > The reports now run top to bottom; I am adding checks for the jump interaction.
-  > Elapsed 02:00 · Task unchanged; next report in about 2 minutes
+  > **进度汇报 #2**　执行中　第 8 步　14:31:10
+  > 汇报已改为从上到下排列，正在补充跳转交互的验证。
+  > 已用时 02:00 · 任务未变，约 2 分钟后再汇报
   >
-  > **Question 2** · Current · 1 report
-  > Also make each jump-rail mark open the first report for that question.
+  > **第 2 次提问**　当前　1 条
+  > 再让左边的跳转栏能定位到每一次提问的第一条汇报。
   >
-  > **Progress report #1** · Working · Step 11 · 14:33:10
-  > Confirming that clicking a question opens its report #1 rather than the report at the bottom.
-  > Elapsed 01:00 · Task changed; next report in about 1 minute
+  > **进度汇报 #1**　执行中　第 11 步　14:33:10
+  > 正在确认点击提问刻度后会定位到该组的 #1，而不是最下面的汇报。
+  > 已用时 01:00 · 任务变化后约 1 分钟再汇报
 
-- **Report jump rail**: With two or more question groups, a slim vertical rail of tick marks appears at the left edge. Each mark represents one question and follows the same top-to-bottom order as its group. Click a mark, or focus it and press Enter or Space, to jump directly to that question's **first progress report (#1)**; while you read, the active mark follows the group in view. Hovering or focusing a mark previews its question and the first report's number, phase, time, and text excerpt. Long histories make the rail independently scrollable, with faded edges signalling more marks.
-- **Top-to-bottom reading**: Opening the panel aligns it to the newest report at the bottom. After you scroll up or jump to an older question, new reports do not pull the viewport away. Return to the bottom and the view follows new reports again, keeping the latest content at the bottom.
-- **Legacy history**: v1.3.2 and earlier did not store which question a report belonged to. After upgrading, those records are grouped under “Earlier history” by their original turn, with a note that the original question was not kept. They are never mixed into a new question's group.
-- **Phases**: preparing, thinking, writing a response, executing, and reviewing results.
-- **Localized interface**: labels follow DSH's active language (Chinese or English). Stored report text keeps the wording and language it was generated in.
-- When the turn ends, the session stops, or the plugin is disabled, the live panel and countdown disappear; report history remains. A one-second display clock runs only while this tab is open, mounted, and the task is active.
+- **左侧汇报跳转栏**：有两个或更多提问分组时，面板左侧会出现一列竖直的短刻度，每个刻度对应一次提问，顺序与从上到下的分组一致。点击某个刻度，或聚焦后用回车／空格激活，会直接跳到该提问的**第一条进度汇报（#1）**；滚动阅读时，当前刻度会跟随高亮。悬停或聚焦刻度会显示归属提问，以及该组第一条汇报的编号、阶段、时间和正文摘要。汇报很多时刻度栏可以独立滚动，边缘的淡出效果提示还有更多条目。
+- **从上到下阅读**：打开面板时会定位到最下方的最新汇报。向上阅读或点击旧提问的刻度后，新汇报不会把视口拉走；滚回底部后，会重新跟随新汇报，让最新内容保持在最下方。
+- **旧版记录兼容**：v1.3.2 及更早版本没有保存汇报所属的提问，升级后这些记录会按原来的轮次归到“较早的汇报”，并明确提示没有提问原文；它们不会混入新的提问分组。
+- **阶段**包括：准备开始、思考中、撰写回复、执行中、整理结果。
+- **界面语言**跟随 DSH（中文或英文）；已经生成的汇报正文保持当时的内容和语言。
+- 回合结束、会话停止或插件停用后，实时面板和倒计时消失，历史汇报仍然保留。仅当用户打开并停留在这个标签页且任务正在运行时，页面才每秒刷新一次显示用时钟。
 
-## Where the wording comes from
+## 汇报内容从哪里来
 
-This is not a random status message and it does not paste raw reasoning into a card. The host combines:
+汇报不是随机鸡汤，也不是把思考原文直接截一段贴出来。宿主同时参考两类信息：
 
-1. **Durable progress** — recent user requests, todos, committed tool calls and results, the previous report, and pending tool calls.
-2. **Live snippets** — current reasoning and response text from `agent/assistant-stream`. The host keeps only a bounded tail (about 8,000 characters) in memory while the turn is active and discards it when the turn ends or the plugin disposes.
+1. **持久进度**：本回合最近的用户请求、待办、已提交的工具调用和结果、上一次汇报以及当前正在等待结果的工具。
+2. **实时片段**：`agent/assistant-stream` 中的当前推理与回复文本。宿主只在内存中保留有界尾部（合计上限约 8,000 字符），回合结束或插件停用后清掉。
 
-When a report is due, the plugin makes an **independent auxiliary model call** using the session's current model route (no tools, and no message appended to the main conversation). The prompt asks for a plain-language explanation of two to five sentences — roughly 120–360 characters, at most 600 — and a short `task` label in a JSON object. Each report should let a reader who has not seen internal context understand it on its own. The model is guided through this chain, expressed as a coherent paragraph rather than a rigid heading-and-bullet template:
+到达汇报时间时，插件复用该会话当前的模型路由发起一次**独立的辅助模型调用**（不挂工具、不追加主对话消息）。提示词要求模型只输出一段 2–5 句、约 120–360 字（最多 600 字符）的自然语言说明，并给出一个简短的任务标签 `task`。每条汇报都要让没看过内部记录的读者独立读懂，按以下线索连贯组织，不写死板的标题或分点：
 
-- the user's **goal and background**;
-- **substantive progress completed so far** (omit naturally when there is none, and never present a plan as finished);
-- **what is being thought through or worked on now**, and why it matters to the goal;
-- when the evidence supports it, the **problem, limitation, or open question** and the **next step**; omit these rather than inventing a blocker or risk.
+- 用户要实现的**目标与背景**；
+- **最近已完成的实质进展**（没有则自然省略，不把计划说成完成）；
+- **此刻正在思考或推进什么**，以及它对目标的作用；
+- 材料确有依据时，说明遇到的**问题、限制或需验证之处**，以及**下一步**；没有就省略，不编造阻塞或风险。
 
-The model must translate shell commands and filenames into actions a user can understand instead of quoting reasoning. It must never invent success, results, or completion percentages, and must reuse the previous `task` label when the task is unchanged, changing it only when the actual sub-goal changes.
+模型要把内部命令和文件名翻译成用户能理解的动作，不整段照抄推理；不编造成功、结果或完成度；任务未变时沿用上一次的任务标签，只有子目标真的改变才换标签。
 
-This version therefore **incurs additional model calls and token usage**. Calls happen only when a report falls due and use a bounded progress digest rather than re-sending the whole conversation. The resulting report is written only to this plugin's own record, not into the main dialogue.
+因此，这个版本**会产生额外的模型调用和 Token 消耗**：周期到了才会调用，且只使用有界的进度摘要，不会把整段历史再发一遍。汇报文字只写入本插件记录，不进入主对话。
 
-## Cadence
+## 汇报节奏
 
-- The first report falls due about **one minute** after work starts.
-- Each auxiliary summary judges whether the task is the same as at the previous report:
-  - **same** → the next interval grows to **two minutes**, and stays there while the task remains the same;
-  - **changed** → the next interval returns to **one minute**.
-- The rhythm follows the model's normalized task label, not a mechanical count of steps or tool calls. Consecutive reasoning, one long-running command, or one multi-step edit can all count as the same task; if the model judges that the direction or sub-goal genuinely changed, the pace returns to one minute.
-- When the auxiliary model judges that the sub-goal changed, it restores the one-minute interval **from this report**; the label change itself does not trigger an immediate extra report. A new user instruction or todo update instead pulls a slowed countdown back to the boundary “last report + 1 minute”; if that boundary has already passed, the next timer opportunity is eligible to report.
-- Publication time is the anchor, so a slow request never causes a burst of catch-up reports.
-- If the auxiliary call fails or returns invalid output, it retries after 10 seconds, with at most two attempts. After a second failure it publishes a cautious generic status (such as “Thinking through the next step”) rather than claiming specific progress. A failed write keeps state for retry.
-- Timers are owned by the DSH host, independent of whether a browser tab is visible; they are cleared on turn stop or plugin disposal.
+- 任务开始后约 **1 分钟**首次汇报。
+- 每次汇报都会让辅助模型判断当前任务是否与上次相同：
+  - **相同**：下一次间隔升至 **2 分钟**，之后只要仍相同就保持 2 分钟；
+  - **改变**：下一次间隔恢复为 **1 分钟**。
+- 节奏由辅助模型返回的任务标签决定，不按步骤数量或工具调用次数机械切换。连续推理、长命令执行、一次多步文件编辑都可以被归为同一件事；如果模型认为方向或子目标确实变了，就回到一分钟节奏。
+- 辅助模型判断子目标变化时，只从本次汇报时刻起恢复一分钟计时，**不会因为标签改变而立刻插播一条**；新用户指令或待办更新则会把已放慢的倒计时拉回“上次汇报 + 1 分钟”的边界，如果该时刻已经过去，下一次计时就可以汇报。
+- 宿主以实际发布时间为锚点，不会因为一次慢请求而连续补发。
+- 辅助调用失败或返回无效时，10 秒后重试，最多尝试两次；仍失败则发一条谨慎的通用状态（例如“正在思考下一步的做法”），不冒充具体进展。写入失败不会丢状态，稍后重试。
+- 计时器归 DSH 宿主所有，和浏览器标签页是否打开无关；回合停止或插件卸载时立即清理。
 
-## Installation and enabling
+## 安装与启用
 
-Install from the DSH community plugin market once this repository appears there. The market listing is submitted separately through the [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) catalog.
+该仓库通过 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 社区目录提交插件市场上架；上架后可直接在 DSH 的社区插件市场搜索安装。
 
-Before the listing is available, install directly from this repository:
+在上架之前，可以直接从这个 GitHub 仓库安装：
 
-1. In DSH, open **Plugin Manager → Add plugin**.
-2. Enter the Git address `https://github.com/zlhehe/dsh-plugin-progress-heartbeat` (or the URL of the `progress-heartbeat.tgz` asset from a GitHub Release).
-3. Install it and open a session if DSH asks you to.
+1. 在 DSH 中打开 **插件管理 → 添加插件**。
+2. 填入 Git 地址 `https://github.com/zlhehe/dsh-plugin-progress-heartbeat`，或某个 GitHub Release 中的 `progress-heartbeat.tgz` 附件链接。
+3. 安装；如果 DSH 提示，就打开一个新会话。
 
-No settings are required and there are no third-party runtime dependencies. If a running DSH does not pick up an installation or upgrade automatically, disable and re-enable the plugin or restart DSH.
+无需填写配置项，也没有第三方运行时依赖。安装或升级后如果运行中的 DSH 没有自动加载新版本，重新启用该插件或重启 DSH 即可。
 
-For local development, the profile's `dsh.profile.bundles` must include `dsh-plugin-progress-heartbeat`; the included `cordis.patch.yml` inserts the host entry `progress-heartbeat`.
+本地开发时，profile 的 `dsh.profile.bundles` 需包含 `dsh-plugin-progress-heartbeat`；包内的 `cordis.patch.yml` 会插入宿主条目 `progress-heartbeat`。
 
-## Implementation and privacy
+## 实现与隐私边界
 
-- `index.js` is the host half: it registers the `progressHeartbeat` live-state projection and the `progressHeartbeatLog` history projection (latest 200 reports with question attribution), listens for session events and assistant stream frames, and appends a `plugin:progress-heartbeat/report` plugin record when a report is due.
-- `lib.js` holds the side-effect-free projections, cadence/fallback policy, summary prompt, and parsers/validators.
-- `client.js` is loaded by DSH's `window.__ModuleLoader__`. It adds the dedicated tab through the `conversation.view` extension point; it does not patch DSH source or need a build step.
-- The plugin sends the **progress digest** needed for a report to the configured model provider and stores the short report plus task label in the session. It does not persist the full live reasoning buffer; how the rest of the conversation is stored remains governed by DSH's session policy. Consider your provider's data policy before sending project content.
-- To distinguish questions in the separate tab, the history projection stores a preview of at most **240 characters** from each real user question and its attachment count. It never copies attachment contents or sends these previews to the main or auxiliary model. Only questions with retained reports plus the current question are kept; older ones are pruned with the 200-report history limit.
+- `index.js` 是宿主端：注册 `progressHeartbeat`（实时状态）和 `progressHeartbeatLog`（最近 200 条历史及按提问归属）两个会话投影；监听会话事件与助手流；到点时生成并写入一条 `plugin:progress-heartbeat/report` 插件记录。
+- `lib.js` 是无副作用的投影、节流/降级策略、摘要提示词和解析校验逻辑。
+- `client.js` 是随 DSH `window.__ModuleLoader__` 加载的浏览器脚本：通过 `conversation.view` 扩展点添加独立标签页，不修改 DSH 源码、不依赖构建步骤。
+- 插件只把汇报所需的**进度摘要**交给配置的模型提供方，并在会话里保存简短汇报与任务标签。它不保存完整推理缓存；完整会话如何持久化仍由 DSH 自身的会话策略决定。你仍需按所选模型提供方的数据政策评估是否适合发送相关项目内容。
+- 为了在独立标签页里区分提问，历史投影会保存真实用户提问的最多 **240 个字符的预览**和附件数量，不复制附件内容，也不会把这些预览交给主模型或辅助汇报模型。只保留仍有对应汇报的提问和最新提问；更早的记录随 200 条历史上限一起裁剪。
 
-## Development and verification
+## 开发与验证
 
 ```powershell
 node --check index.js; node --check lib.js; node --check client.js
 node --test test/projection.test.js test/client.test.js
 ```
 
-Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view. Browser tests also cover the chronological timeline, one jump mark per question, jumping precisely to that question's first report, previews and the active marker, opening at the bottom and following new reports only while the reader stays at the bottom, and the independent scrollport layout that leaves room for the composer.
+测试覆盖投影折叠与校验、自然语言摘要解析/降级、任务稳定时 1→2 分钟退避、任务变化回到 1 分钟、失败重试、插件记录、按真实提问归属与 200 条上限裁剪、旧版记录回退，以及独立视图的分组渲染和本地化。浏览器测试还覆盖从旧到新的时间线、每个提问一个跳转刻度、点击后准确跳到该提问第一条汇报、预览与当前标记、打开时贴底和“仅在底部才跟随新汇报”的滚动规则，以及为输入区让位的独立滚动布局。
 
-See [docs/index.md](docs/index.md) for design notes and state shapes. 中文版：[README.zh.md](README.zh.md).
+开发说明与状态结构见 [docs/index.md](docs/index.md)。英文说明：[README.en.md](README.en.md)。
