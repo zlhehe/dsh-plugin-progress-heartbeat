@@ -32,6 +32,11 @@ function findNode(root, predicate) {
   return nodesIn(root).find(predicate)
 }
 
+function attachRef(ref, value) {
+  if (typeof ref === 'function') ref(value)
+  else if (ref && typeof ref === 'object') ref.current = value
+}
+
 async function createWorld({ locale: initialLocale = 'zh' } = {}) {
   const clock = { now: BASE }
   const timers = new Map()
@@ -125,6 +130,17 @@ async function createWorld({ locale: initialLocale = 'zh' } = {}) {
     if (!previous) instance.hooks[index] = { deps }
     else if (changed) previous.deps = deps
     if (changed) instance.pending.push({ hook: instance.hooks[index], effect })
+  }
+
+  React.useRef = (initial) => {
+    const instance = current
+    const index = instance.cursor++
+    let hook = instance.hooks[index]
+    if (!hook) {
+      hook = { current: typeof initial === 'function' ? initial() : initial }
+      instance.hooks[index] = hook
+    }
+    return hook
   }
 
   function depsEqual(previous, next) {
@@ -374,19 +390,20 @@ test('groups stored reports under the real user question with local numbering, p
   const groups = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-group'] !== undefined)
 
   assert.equal(cards.length, 3)
-  assert.deepEqual(cards.map((node) => node.props['data-phase']), ['tool', 'thinking', 'thinking'])
-  assert.deepEqual(cards.map((node) => node.props['data-interval-ms']), [120_000, 120_000, 60_000])
-  // The latest active question comes first. Numbering restarts inside each question.
+  assert.deepEqual(cards.map((node) => node.props['data-phase']), ['thinking', 'thinking', 'tool'])
+  assert.deepEqual(cards.map((node) => node.props['data-interval-ms']), [60_000, 120_000, 120_000])
+  // Questions and reports both read top-to-bottom, oldest to newest. Numbering
+  // restarts inside each question, so the newest report is the final card.
   assert.deepEqual(cards.map((node) => node.props['data-dsh-progress-number']), [1, 2, 1])
   assert.deepEqual(cards.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-card-title'))), ['进度汇报 #1', '进度汇报 #2', '进度汇报 #1'])
-  assert.deepEqual(groups.map((node) => node.props['data-dsh-progress-request']), [2, 1])
-  assert.deepEqual(groups.map((node) => node.props['data-current']), ['true', undefined])
+  assert.deepEqual(groups.map((node) => node.props['data-dsh-progress-request']), [1, 2])
+  assert.deepEqual(groups.map((node) => node.props['data-current']), [undefined, 'true'])
   assert.equal(nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-current'] !== undefined).length, 1)
-  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-request-label'))), ['第 2 次提问', '第 1 次提问'])
+  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-request-label'))), ['第 1 次提问', '第 2 次提问'])
   assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-request-prompt'))), [
-    '继续完成独立面板测试，并保留每个提问下的汇报… 另附 2 个附件', '先检查流式事件，并告诉我第一步如何验证。',
+    '先检查流式事件，并告诉我第一步如何验证。', '继续完成独立面板测试，并保留每个提问下的汇报… 另附 2 个附件',
   ])
-  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.['data-dsh-progress-group-count'] !== undefined))), ['1 条', '2 条'])
+  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.['data-dsh-progress-group-count'] !== undefined))), ['2 条', '1 条'])
   assert.equal(nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-log'] !== undefined)[0].props['data-count'], 3)
   assert.match(text, /正在运行界面回归测试/)
   assert.match(text, /正在确认工具执行与思考切换时/)
@@ -401,13 +418,19 @@ test('groups stored reports under the real user question with local numbering, p
   assert.match(text, /任务未变，约 2 分钟后再汇报/)
   assert.match(text, /任务变化后约 1 分钟再汇报/)
   assert.match(text, /3 条/)
-  assert.match(text, /最新在前 · 按提问分组/)
+  assert.match(text, /从早到晚 · 最新汇报在最下方/)
   assert.match(text, /任务进行中·正在执行第 7 步 · 已用时 04:00/)
   assert.match(text, /距下次汇报02:00/)
   const livePrompt = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-live-prompt'] !== undefined)
   assert.equal(livePrompt.length, 1)
   assert.equal(textOf(livePrompt[0]), '第 2 次提问当前继续完成独立面板测试，并保留每个提问下的汇报… 另附 2 个附件')
-  assert.ok(text.indexOf('第 2 次提问') < text.indexOf('第 1 次提问'))
+  const history = findNode(root, (node) => node.props?.['data-dsh-progress-log'] !== undefined)
+  const historyText = textOf(history)
+  const firstReportAt = historyText.indexOf('我正在检查流式事件')
+  const secondReportAt = historyText.indexOf('我正在确认工具执行与思考切换时')
+  const newestReportAt = historyText.indexOf('我正在运行界面回归测试')
+  assert.ok(firstReportAt >= 0 && firstReportAt < secondReportAt && secondReportAt < newestReportAt)
+  assert.ok(historyText.indexOf('第 1 次提问') < historyText.indexOf('第 2 次提问'))
   assert.doesNotMatch(text, /第一份汇报正在路上/)
   assert.equal(nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-countdown'] !== undefined)[0].props.className.includes('dsh-ph-soon'), false)
 
@@ -427,7 +450,7 @@ test('groups stored reports under the real user question with local numbering, p
   assert.match(nextText, /Progress reports/)
   assert.match(nextText, /Separate panel · not added to chat or model context/)
   assert.match(nextText, /3 reports/)
-  assert.match(nextText, /Newest first · grouped by question/)
+  assert.match(nextText, /Oldest first · newest report at the bottom/)
   assert.match(nextText, /Question 2/)
   assert.match(nextText, /Question 1/)
   assert.match(nextText, /plus 2 attachments/)
@@ -454,9 +477,9 @@ test('falls back safely for legacy reports and handles attachment-only questions
   const text = textOf(root)
   const groups = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-group'] !== undefined)
   const cards = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-report'] !== undefined)
-  assert.deepEqual(groups.map((node) => node.props['data-dsh-progress-request']), ['turn-4', 'turn-2'])
-  assert.deepEqual(cards.map((node) => node.props['data-dsh-progress-number']), [2, 1, 1])
-  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-request-label'))), ['Earlier history · turn 4', 'Earlier history · turn 2'])
+  assert.deepEqual(groups.map((node) => node.props['data-dsh-progress-request']), ['turn-2', 'turn-4'])
+  assert.deepEqual(cards.map((node) => node.props['data-dsh-progress-number']), [1, 1, 2])
+  assert.deepEqual(groups.map((node) => textOf(findNode(node, (child) => child.props?.className === 'dsh-ph-request-label'))), ['Earlier history · turn 2', 'Earlier history · turn 4'])
   assert.match(text, /Older records did not keep the original question/)
   assert.equal(groups.some((node) => node.props['data-current'] === 'true'), false)
   const livePrompt = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-live-prompt'] !== undefined)
@@ -466,6 +489,247 @@ test('falls back safely for legacy reports and handles attachment-only questions
   mounted.update({ log: { version: 2, reports: [], questions: [{ id: 9, text: '', attachments: 0, truncated: false }] }, view: viewAt(BASE) })
   assert.match(textOf(mounted.output()), /The first report is on its way/)
   assert.doesNotMatch(textOf(mounted.output()), /Question 9/)
+  mounted.unmount()
+  world.dispose()
+})
+
+test('report jump rail marks chronological question groups, previews their first report, and jumps there', async () => {
+  const world = await createWorld({ locale: 'zh' })
+  const reports = [
+    report({ id: 'ph-4-1-1060000', at: BASE - 240_000, requestId: 1, text: '已完成的思考内容。' }),
+    report({ id: 'ph-4-2-1060000', at: BASE - 180_000, index: 2, step: 5, requestId: 1, phase: 'answering', text: '第二份汇报。' }),
+    report({ id: 'ph-4-3-1070000', at: BASE - 120_000, index: 3, step: 7, requestId: 2, phase: 'tool', text: '最新一份工具执行汇报。' }),
+  ]
+  const questions = [
+    { id: 1, text: '第一个问题', attachments: 0, truncated: false },
+    { id: 2, text: '第二个问题', attachments: 0, truncated: false },
+  ]
+  const mounted = world.mountView({
+    view: viewAt(),
+    log: { version: 2, reports, questions },
+    running: true,
+  })
+  const root = mounted.output()
+  const rail = findNode(root, (node) => node.props?.['data-dsh-progress-rail'] !== undefined)
+  assert.ok(rail)
+  assert.equal(rail.type, 'nav')
+  assert.equal(rail.props['aria-label'], '汇报跳转栏')
+  let jumps = nodesIn(root, []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  // One button per question, in the same top-to-bottom order as the groups.
+  assert.deepEqual(jumps.map((node) => node.props['data-dsh-progress-jump']), [
+    'question:1',
+    'question:2',
+  ])
+  assert.deepEqual(jumps.map((node) => node.props['aria-label']), [
+    '跳转到第 1 次提问的第一条进度汇报，正在思考',
+    '跳转到第 2 次提问的第一条进度汇报，正在执行',
+  ])
+  assert.deepEqual(jumps.map((node) => node.props['data-dsh-progress-jump-active']), ['true', undefined])
+  assert.deepEqual(jumps.map((node) => node.props['data-preview']), [undefined, undefined])
+  assert.equal(findNode(root, (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined), undefined)
+
+  // Hovering the first question previews its first report, not the newer one in
+  // the same group. The second question's first (and only) report is also #1.
+  jumps[0].props.onPointerEnter()
+  let preview = findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined)
+  assert.ok(preview)
+  assert.equal(preview.props['data-dsh-progress-rail-preview-for'], 'question:1')
+  assert.match(textOf(preview), /第 1 次提问 · 进度汇报 #1/)
+  assert.match(textOf(preview), /正在思考/)
+  assert.match(textOf(preview), /已完成的思考内容。/)
+  assert.doesNotMatch(textOf(preview), /第二份汇报。/)
+
+  jumps[1].props.onPointerEnter()
+  preview = findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined)
+  assert.ok(preview)
+  assert.equal(preview.props['data-dsh-progress-rail-preview-for'], 'question:2')
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  assert.equal(jumps[1].props['data-preview'], 'true')
+  assert.equal(jumps[1].props['aria-describedby'], 'dsh-ph-rail-preview')
+  assert.match(textOf(preview), /第 2 次提问 · 进度汇报 #1/)
+  assert.match(textOf(preview), /正在执行/)
+  assert.match(textOf(preview), /最新一份工具执行汇报。/)
+
+  jumps[1].props.onBlur()
+  assert.equal(findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined), undefined)
+  jumps[1].props.onFocus()
+  assert.ok(findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined))
+  jumps[1].props.onClick()
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  assert.deepEqual(jumps.map((node) => node.props['data-dsh-progress-jump-active']), [undefined, 'true'])
+  assert.ok(findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined))
+  findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail'] !== undefined).props.onPointerLeave()
+  assert.equal(findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail-preview'] !== undefined), undefined)
+
+  // Give the viewport and cards geometry for the first question. Clicking its
+  // mark must scroll to report #1 — never to the newer #2 card below it.
+  const scrollCalls = []
+  const reads = []
+  let currentRoot = mounted.output()
+  const scrollerNode = findNode(currentRoot, (node) => node.props?.['data-dsh-progress-scroll'] !== undefined)
+  const currentCards = nodesIn(currentRoot, []).filter((node) => node.props?.['data-dsh-progress-report'] !== undefined)
+  const fakeScroller = {
+    scrollTop: 300,
+    clientHeight: 520,
+    scrollHeight: 5000,
+    getBoundingClientRect() { return { top: 100, bottom: 620 } },
+    scrollTo(options) { scrollCalls.push(options); this.scrollTop = options.top },
+  }
+  attachRef(scrollerNode.props.ref, fakeScroller)
+  attachRef(currentCards[0].props.ref, { getBoundingClientRect() { reads.push('question-1-first'); return { top: 360, bottom: 410 } } })
+  attachRef(currentCards[1].props.ref, { getBoundingClientRect() { reads.push('question-1-second'); return { top: 590, bottom: 650 } } })
+  attachRef(currentCards[2].props.ref, { getBoundingClientRect() { reads.push('question-2-first'); return { top: 830, bottom: 900 } } })
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  jumps[0].props.onClick()
+  assert.deepEqual(reads, ['question-1-first'])
+  assert.deepEqual(scrollCalls.map((call) => ({ ...call })), [{ top: 542, behavior: 'smooth' }])
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  assert.deepEqual(jumps.map((node) => node.props['data-dsh-progress-jump-active']), ['true', undefined])
+
+  // A hot reload may reuse the old root element, which used to own the
+  // scroll position. It must never offset the new inner scroller or the rail.
+  const view = findNode(root, (node) => node.props?.['data-dsh-progress-view'] !== undefined)
+  const scroller = findNode(root, (node) => node.props?.['data-dsh-progress-scroll'] !== undefined)
+  assert.ok(view && scroller)
+  assert.notEqual(view, scroller)
+  assert.equal(view.props.onScroll, undefined)
+  // Opting into ConversationRoot's composer-overlay layout keeps this view
+  // at the conversation viewport height with its own scroller. Without it
+  // DSH grows the view to its full content and scrolls the whole tab.
+  assert.equal(view.props['data-conversation-composer-overlay'], '')
+  const stylesheet = findNode(root, (node) => node.type === 'style').props.children
+  assert.match(stylesheet, /\.dsh-ph-view\s*\{[^}]*isolation:\s*isolate;[^}]*display:\s*flex;[^}]*min-height:\s*0;/)
+  assert.match(stylesheet, /\.dsh-ph-scroll\s*\{[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0;[^}]*var\(--dsh-composer-height, 152px\)/)
+  const staleRoot = { scrollTop: 2740 }
+  view.props.ref(staleRoot)
+  assert.equal(staleRoot.scrollTop, 0)
+  const freshRoot = { scrollTop: 0 }
+  view.props.ref(freshRoot)
+  assert.equal(freshRoot.scrollTop, 0)
+
+  world.switchLocale('en')
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  assert.deepEqual(jumps.map((node) => node.props['aria-label']), [
+    'Jump to the first progress report for Question 1, Thinking',
+    'Jump to the first progress report for Question 2, Working',
+  ])
+
+  // Marks represent questions, not reports: one question with several reports
+  // needs no rail, while two questions with one report each still get both marks.
+  mounted.update({ log: { version: 2, reports: reports.slice(0, 2), questions } })
+  const railAfter = findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail'] !== undefined)
+  assert.equal(railAfter, undefined, 'a single question group needs no jump rail, even with multiple reports')
+  mounted.update({ log: { version: 2, reports: [reports[0], reports[2]], questions } })
+  const railAgain = findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-rail'] !== undefined)
+  assert.ok(railAgain, 'two question groups each with one report still get the rail')
+  jumps = nodesIn(mounted.output(), []).filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  assert.deepEqual(jumps.map((node) => node.props['data-dsh-progress-jump']), ['question:1', 'question:2'])
+  mounted.unmount()
+  world.dispose()
+})
+
+test('reports open at the newest bottom and follow appends only while the reader stays at the bottom', async () => {
+  const world = await createWorld({ locale: 'zh' })
+  const first = report({
+    id: 'ph-q1-1', at: BASE - 240_000, index: 1, requestId: 1, text: '第一组第一条。',
+  })
+  const second = report({
+    id: 'ph-q1-2', at: BASE - 180_000, index: 2, step: 3, requestId: 1, text: '第一组第二条。',
+  })
+  const third = report({
+    id: 'ph-q2-1', at: BASE - 120_000, index: 3, step: 7, requestId: 2, phase: 'tool', text: '第二组第一条。',
+  })
+  const fourth = report({
+    id: 'ph-q2-2', at: BASE - 60_000, index: 4, step: 8, requestId: 2, phase: 'tool', text: '第二组第二条。',
+  })
+  const fifth = report({
+    id: 'ph-q2-3', at: BASE - 30_000, index: 5, step: 9, requestId: 2, phase: 'tool', text: '第二组第三条。',
+  })
+  const sixth = report({
+    id: 'ph-q2-4', at: BASE - 10_000, index: 6, step: 10, requestId: 2, phase: 'tool', text: '第二组第四条。',
+  })
+  const questions = [
+    { id: 1, text: '第一个问题', attachments: 0, truncated: false },
+    { id: 2, text: '第二个问题', attachments: 0, truncated: false },
+  ]
+  const mounted = world.mountView({
+    view: viewAt(),
+    log: { version: 2, reports: [first, second, third], questions },
+    running: true,
+  })
+  const reportCards = () => nodesIn(mounted.output(), [])
+    .filter((node) => node.props?.['data-dsh-progress-anchor'] !== undefined)
+  assert.deepEqual(reportCards().map((node) => node.props['data-dsh-progress-anchor']), [
+    'question:1:ph-q1-1', 'question:1:ph-q1-2', 'question:2:ph-q2-1',
+  ], 'cards render oldest-first and report #1 is the first card of each question')
+
+  // The fake React driver has no DOM layout, so attach a measured viewport and
+  // the card rectangles explicitly. Document positions are fixed; the viewport
+  // positions move as scrollTop changes.
+  const scroller = {
+    scrollTop: 0,
+    clientHeight: 500,
+    scrollHeight: 2000,
+    getBoundingClientRect() { return { top: 100, bottom: 600 } },
+  }
+  const documentTop = {
+    'question:1:ph-q1-1': 20,
+    'question:1:ph-q1-2': 300,
+    'question:2:ph-q2-1': 650,
+    'question:2:ph-q2-2': 960,
+  }
+  const attachViewport = (root) => attachRef(
+    findNode(root, (node) => node.props?.['data-dsh-progress-scroll'] !== undefined).props.ref,
+    scroller,
+  )
+  const attachCards = (root) => {
+    for (const node of reportCards()) {
+      const key = node.props['data-dsh-progress-anchor']
+      if (!Object.hasOwn(documentTop, key)) continue
+      attachRef(node.props.ref, {
+        getBoundingClientRect() {
+          const top = 100 + documentTop[key] - scroller.scrollTop
+          return { top, bottom: top + 160 }
+        },
+      })
+    }
+  }
+  const jumps = () => nodesIn(mounted.output(), [])
+    .filter((node) => node.props?.['data-dsh-progress-jump'] !== undefined)
+  const activeKeys = () => jumps()
+    .filter((node) => node.props['aria-current'] === 'true')
+    .map((node) => node.props['data-dsh-progress-jump'])
+  const scroll = (scrollTop) => {
+    scroller.scrollTop = scrollTop
+    findNode(mounted.output(), (node) => node.props?.['data-dsh-progress-scroll'] !== undefined).props.onScroll()
+  }
+
+  attachViewport(mounted.output())
+  attachCards(mounted.output())
+  // Appending a report in the same question changes the signature and runs the
+  // layout effect with real measurements. A fresh view starts at the newest end.
+  mounted.update({ view: viewAt(), log: { version: 2, reports: [first, second, third, fourth], questions }, running: true })
+  assert.equal(scroller.scrollTop, 2000, 'first measured layout aligns the scroll container with its bottom')
+  assert.deepEqual(activeKeys(), ['question:2'], 'the newest question is highlighted when opening at the bottom')
+
+  // Scroll up into the first question: the reader now owns the position, and
+  // its first report (not the bottom-most report) is the active destination.
+  scroll(200)
+  assert.deepEqual(activeKeys(), ['question:1'])
+  scroller.scrollHeight = 2300
+  mounted.update({ view: viewAt(), log: { version: 2, reports: [first, second, third, fourth, fifth], questions }, running: true })
+  assert.equal(scroller.scrollTop, 200, 'an appended report must not pull the viewport away while reading old history')
+  assert.deepEqual(activeKeys(), ['question:1'])
+
+  // Return to the bottom: the rail reflects the newest question again. From
+  // here, another appended report follows the bottom automatically.
+  scroll(1800)
+  assert.deepEqual(activeKeys(), ['question:2'])
+  scroller.scrollHeight = 2600
+  mounted.update({ view: viewAt(), log: { version: 2, reports: [first, second, third, fourth, fifth, sixth], questions }, running: true })
+  assert.equal(scroller.scrollTop, 2600, 'following resumes when the reader returns to the bottom')
+  assert.deepEqual(activeKeys(), ['question:2'])
+
   mounted.unmount()
   world.dispose()
 })

@@ -7,17 +7,28 @@ Reports live in a dedicated **Progress reports** tab at the top of the session. 
 ## What you see
 
 - **A live panel while work is running**: current phase, step, elapsed time, a countdown to the next report, and the number and short preview of the question being answered. When an unchanged task settles into the two-minute rhythm, the panel says so.
-- **History grouped by the real user question**. Each group shows a question number, a preview of the user's wording (up to 240 characters, then an ellipsis; attachments are counted but not copied), a Current badge, and its report count. The newest question comes first, the newest report comes first within its group, and numbering restarts at #1 for each question. For example:
+- **History grouped by the real user question**. Each group shows a question number, a preview of the user's wording (up to 240 characters, then an ellipsis; attachments are counted but not copied), a Current badge, and its report count. Like the conversation page, questions run from top to bottom in chronological order, with newer questions below. Within a group, reports are numbered from #1 downward, so the **newest report is at the very bottom**. Numbering restarts at #1 for each question. For example:
 
-  > **Question 2** · Current · 2 reports
-  > Group the progress reports by each question so I can tell which request they belong to.
+  > **Question 1** · 2 reports
+  > Put the progress reports in chronological order, with old reports above and the newest report at the bottom.
   >
-  > **Progress report #2** · Thinking · Step 12 · 14:32:10
-  > Checking the command entry point and log format to find out why the old reporting logic is still being shown. Next I will fix the profile and load the new logic into the running host.
-  > Elapsed 05:00 · Task unchanged; next report in about 2 minutes
+  > **Progress report #1** · Thinking · Step 4 · 14:30:10
+  > Checking the report list order and scroll container so the oldest report stays at the top.
+  > Elapsed 01:00 · Task changed; next report in about 1 minute
   >
-  > **Progress report #1** · Working · Step 8 · 14:30:40
+  > **Progress report #2** · Working · Step 8 · 14:31:10
+  > The reports now run top to bottom; I am adding checks for the jump interaction.
+  > Elapsed 02:00 · Task unchanged; next report in about 2 minutes
+  >
+  > **Question 2** · Current · 1 report
+  > Also make each jump-rail mark open the first report for that question.
+  >
+  > **Progress report #1** · Working · Step 11 · 14:33:10
+  > Confirming that clicking a question opens its report #1 rather than the report at the bottom.
+  > Elapsed 01:00 · Task changed; next report in about 1 minute
 
+- **Report jump rail**: With two or more question groups, a slim vertical rail of tick marks appears at the left edge. Each mark represents one question and follows the same top-to-bottom order as its group. Click a mark, or focus it and press Enter or Space, to jump directly to that question's **first progress report (#1)**; while you read, the active mark follows the group in view. Hovering or focusing a mark previews its question and the first report's number, phase, time, and text excerpt. Long histories make the rail independently scrollable, with faded edges signalling more marks.
+- **Top-to-bottom reading**: Opening the panel aligns it to the newest report at the bottom. After you scroll up or jump to an older question, new reports do not pull the viewport away. Return to the bottom and the view follows new reports again, keeping the latest content at the bottom.
 - **Legacy history**: v1.3.2 and earlier did not store which question a report belonged to. After upgrading, those records are grouped under “Earlier history” by their original turn, with a note that the original question was not kept. They are never mixed into a new question's group.
 - **Phases**: preparing, thinking, writing a response, executing, and reviewing results.
 - **Localized interface**: labels follow DSH's active language (Chinese or English). Stored report text keeps the wording and language it was generated in.
@@ -82,6 +93,6 @@ node --check index.js; node --check lib.js; node --check client.js
 node --test test/projection.test.js test/client.test.js
 ```
 
-Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view.
+Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view. Browser tests also cover the chronological timeline, one jump mark per question, jumping precisely to that question's first report, previews and the active marker, opening at the bottom and following new reports only while the reader stays at the bottom, and the independent scrollport layout that leaves room for the composer.
 
 See [docs/index.md](docs/index.md) for design notes and state shapes. 中文版：[README.zh.md](README.zh.md).

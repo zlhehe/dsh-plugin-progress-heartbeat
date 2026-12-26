@@ -15,6 +15,9 @@ window.__ModuleLoader__.load({
     const TICK_MS = 1_000
     const BASE_INTERVAL_MS = 60_000
     const REPEAT_INTERVAL_MS = 120_000
+    const RAIL_SPACING_PX = 10
+    const RAIL_INSET_PX = 6
+    const RAIL_PREVIEW_ID = 'dsh-ph-rail-preview'
 
     const messages = {
       zh: {
@@ -31,7 +34,7 @@ window.__ModuleLoader__.load({
         cadence120: '任务未变 · 2 分钟节奏',
         logTitle: '汇报记录',
         reportCount: '{count} 条',
-        newestFirst: '最新在前 · 按提问分组',
+        oldestFirst: '从早到晚 · 最新汇报在最下方',
         requestLabel: '第 {number} 次提问',
         requestCurrent: '当前',
         legacyLabel: '较早的汇报 · 第 {turn} 轮',
@@ -44,6 +47,10 @@ window.__ModuleLoader__.load({
         emptyIdleTitle: '还没有进度汇报',
         emptyIdleNote: '开始一个需要持续推进的任务后，插件会在约 1 分钟后把第一条进度放到这里。',
         reportTitle: '进度汇报 #{index}',
+        railLabel: '汇报跳转栏',
+        railJump: '跳转到{group}的第一条进度汇报，{phase}',
+        railPreviewTitle: '{group} · 进度汇报 #{index}',
+        railPreviewMeta: '{phase} · {time}',
         reportAria: '进度汇报 #{index}：{text} 已用时 {elapsed}。',
         meta: '第 {step} 步',
         metaPreparing: '准备中',
@@ -70,7 +77,7 @@ window.__ModuleLoader__.load({
         cadence120: 'Same task · 2-minute cadence',
         logTitle: 'Report history',
         reportCount: '{count} reports',
-        newestFirst: 'Newest first · grouped by question',
+        oldestFirst: 'Oldest first · newest report at the bottom',
         requestLabel: 'Question {number}',
         requestCurrent: 'Current',
         legacyLabel: 'Earlier history · turn {turn}',
@@ -83,6 +90,10 @@ window.__ModuleLoader__.load({
         emptyIdleTitle: 'No progress reports yet',
         emptyIdleNote: 'Start a task that keeps running, and the first note will appear here after about a minute.',
         reportTitle: 'Progress report #{index}',
+        railLabel: 'Report jump bar',
+        railJump: 'Jump to the first progress report for {group}, {phase}',
+        railPreviewTitle: '{group} · report #{index}',
+        railPreviewMeta: '{phase} · {time}',
         reportAria: 'Progress report #{index}: {text} Elapsed {elapsed}.',
         meta: 'Step {step}',
         metaPreparing: 'Preparing',
@@ -99,13 +110,28 @@ window.__ModuleLoader__.load({
 
     const css = `
 .dsh-ph-view {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  overflow-y: auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: 26px 24px 52px;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
   background: transparent;
+}
+.dsh-ph-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  /* ConversationRoot floats the composer over a view that opts into its own
+     scrollport. Keep the last card clear of that live height. */
+  padding: 26px 24px calc(var(--dsh-composer-height, 152px) + 16px) 62px;
 }
 .dsh-ph-inner {
   display: flex;
@@ -420,6 +446,140 @@ window.__ModuleLoader__.load({
 }
 .dsh-ph-card-pace { color: var(--dsw-alias-label-caption); }
 .dsh-ph-sep { opacity: .55; }
+.dsh-ph-rail {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  z-index: 12;
+  width: 28px;
+  max-height: min(calc(100% - 64px), 420px);
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+.dsh-ph-rail-scroller {
+  position: relative;
+  max-height: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.dsh-ph-rail-scroller::-webkit-scrollbar { display: none; }
+.dsh-ph-rail-fade-top {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);
+}
+.dsh-ph-rail-fade-bottom {
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+.dsh-ph-rail-fade-top.dsh-ph-rail-fade-bottom {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+.dsh-ph-rail-marks { position: relative; }
+.dsh-ph-rail-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.dsh-ph-rail-mark::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--dsw-alias-border-l4, var(--dsw-alias-border-l1));
+  content: "";
+  transform: translateY(-50%) scaleX(.6);
+  transform-origin: left center;
+  transition: transform .14s ease, background-color .14s ease;
+}
+.dsh-ph-rail-mark[data-preview="true"]::before {
+  transform: translateY(-50%) scaleX(.9);
+  background: var(--dsw-alias-label-tertiary);
+}
+.dsh-ph-rail-mark[data-active="true"]::before {
+  transform: translateY(-50%) scaleX(1);
+  background: var(--dsw-alias-label-primary);
+}
+.dsh-ph-rail-mark:focus-visible { outline: none; }
+.dsh-ph-rail-mark:focus-visible::before {
+  transform: translateY(-50%) scaleX(1);
+  background: var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+}
+.dsh-ph-rail-mark:focus-visible::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20px;
+  border-radius: inherit;
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+  outline-offset: -1px;
+  content: "";
+}
+.dsh-ph-rail-preview {
+  position: absolute;
+  top: var(--dsh-ph-preview-center, 0px);
+  left: calc(100% + 10px);
+  z-index: 3;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 64px));
+  max-height: 116px;
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 82%, transparent);
+  border-radius: 12px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 24px rgba(0, 0, 0, .16));
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: dsh-ph-rail-preview-enter .12s ease-out;
+}
+.dsh-ph-rail-preview-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-ph-rail-preview-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-ph-rail-preview-meta {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dsh-ph-rail-preview-text {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+@keyframes dsh-ph-rail-preview-enter {
+  from { opacity: 0; transform: translate(-4px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
+}
 .dsh-ph-empty, .dsh-ph-loading {
   display: flex;
   flex-direction: column;
@@ -451,7 +611,8 @@ window.__ModuleLoader__.load({
 .dsh-ph-empty-note { max-width: 460px; margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 20px; }
 .dsh-ph-loading { min-height: 110px; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
 @media (max-width: 640px) {
-  .dsh-ph-view { padding: 18px 14px 40px; }
+  .dsh-ph-scroll { padding: 18px 14px calc(var(--dsh-composer-height, 152px) + 16px) 46px; }
+  .dsh-ph-rail { left: 8px; }
   .dsh-ph-title { font-size: 20px; }
   .dsh-ph-live { padding: 13px 14px; }
   .dsh-ph-count { text-align: left; }
@@ -464,6 +625,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion: reduce) {
   .dsh-ph-pulse::after { animation: none; inset: 0; opacity: .45; transform: none; }
   .dsh-ph-card { transition: none; }
+  .dsh-ph-rail-mark::before, .dsh-ph-rail-preview { transition: none; animation: none; }
 }
 `
 
@@ -484,6 +646,11 @@ window.__ModuleLoader__.load({
       return [date.getHours(), date.getMinutes(), date.getSeconds()]
         .map((part) => String(part).padStart(2, '0'))
         .join(':')
+    }
+
+    function prefersReducedMotion() {
+      return typeof globalThis.matchMedia === 'function'
+        && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
     }
 
     function isReport(report) {
@@ -547,13 +714,14 @@ window.__ModuleLoader__.load({
         }
         group.reports.push(report)
       }
+      // Stored reports arrive in publication order. Keep both the question
+      // groups and the reports inside each group in that same order so the
+      // newest report sits at the bottom, just like the conversation.
       const groups = Array.from(grouped.values())
-      const latestAt = (group) => group.reports[group.reports.length - 1].at
-      groups.sort((left, right) => latestAt(right) - latestAt(left) || right.order - left.order)
+      const firstAt = (group) => group.reports[0].at
+      groups.sort((left, right) => firstAt(left) - firstAt(right) || left.order - right.order)
       for (const group of groups) {
-        group.reports = group.reports
-          .map((report, index) => ({ report, ordinal: index + 1 }))
-          .reverse()
+        group.reports = group.reports.map((report, index) => ({ report, ordinal: index + 1 }))
       }
       return groups
     }
@@ -595,7 +763,7 @@ window.__ModuleLoader__.load({
      * One report is immutable: its wording, phase, cadence, and elapsed time
      * all come from the stored record. Live countdown state never rewrites it.
      */
-    function ReportCard({ report, ordinal, t }) {
+    function ReportCard({ report, ordinal, anchorKey, registerCard, t }) {
       const phase = phaseIcons[report.phase] ? report.phase : 'starting'
       const elapsed = formatElapsed(report.elapsedMs)
       const meta = report.step === null
@@ -605,7 +773,15 @@ window.__ModuleLoader__.load({
       const aria = t('reportAria', { index: ordinal, text: report.text, elapsed })
       return h(
         'li',
-        { className: 'dsh-ph-item', 'data-dsh-progress-report': '', 'data-phase': phase, 'data-interval-ms': report.intervalMs, 'data-dsh-progress-number': ordinal },
+        {
+          ref: (element) => registerCard(anchorKey, element),
+          className: 'dsh-ph-item',
+          'data-dsh-progress-report': '',
+          'data-dsh-progress-anchor': anchorKey,
+          'data-phase': phase,
+          'data-interval-ms': report.intervalMs,
+          'data-dsh-progress-number': ordinal,
+        },
         h('span', { className: 'dsh-ph-node', 'aria-hidden': 'true' }, h(PhaseGlyph, { phase })),
         h(
           'article',
@@ -631,8 +807,8 @@ window.__ModuleLoader__.load({
     }
     ReportCard.displayName = 'ProgressReportCard'
 
-    /** One user question and the reports that belong to it, newest report first. */
-    function ReportGroup({ group, current, t }) {
+    /** One user question and its reports in chronological order, #1 at the top. */
+    function ReportGroup({ group, current, registerCard, t }) {
       const question = group.question
       const label = question ? t('requestLabel', { number: question.id }) : t('legacyLabel', { turn: group.turn })
       const preview = question ? questionPreview(question, t) : t('legacyPrompt')
@@ -657,7 +833,14 @@ window.__ModuleLoader__.load({
         h(
           'ol',
           { className: 'dsh-ph-list' },
-          group.reports.map(({ report, ordinal }) => h(ReportCard, { key: report.id, report, ordinal, t })),
+          group.reports.map(({ report, ordinal }) => h(ReportCard, {
+            key: report.id,
+            report,
+            ordinal,
+            anchorKey: `${group.key}:${report.id}`,
+            registerCard,
+            t,
+          })),
         ),
       )
     }
@@ -682,7 +865,6 @@ window.__ModuleLoader__.load({
       }, [active])
 
       const reports = Array.isArray(log?.reports) ? log.reports.filter(isReport) : []
-      const ordered = reports.slice().reverse()
       const questions = Array.isArray(log?.questions)
         ? log.questions.filter(isQuestion).slice().sort((left, right) => left.id - right.id)
         : []
@@ -690,6 +872,183 @@ window.__ModuleLoader__.load({
       const currentQuestion = questions[questions.length - 1] ?? null
       const loading = log === undefined || log === null
       const style = h('style', { key: 'style', 'data-dsh-progress-heartbeat-style': '' }, css)
+
+      // One rail mark per question, like the conversation's turn navigator.
+      // It targets that question's first report even though the whole group
+      // may contain many reports below it.
+      const marks = groups.map((group) => {
+        const first = group.reports[0]
+        const groupLabel = group.question
+          ? t('requestLabel', { number: group.question.id })
+          : t('legacyLabel', { turn: group.turn })
+        return {
+          key: group.key,
+          anchorKey: `${group.key}:${first.report.id}`,
+          report: first.report,
+          ordinal: first.ordinal,
+          groupLabel,
+          count: group.reports.length,
+        }
+      })
+      // Counts and anchors are part of the signature so appending a report or
+      // pruning the first one re-synchronizes the view and the active group.
+      const marksSignature = marks
+        .map((mark) => `${mark.key}:${mark.anchorKey}:${mark.count}`)
+        .join('|')
+      const [activeGroupId, setActiveGroupId] = React.useState(null)
+      const [previewGroupId, setPreviewGroupId] = React.useState(null)
+      const [railScrollTop, setRailScrollTop] = React.useState(0)
+      const [railViewportHeight, setRailViewportHeight] = React.useState(0)
+      const scrollRef = React.useRef(null)
+      const railRef = React.useRef(null)
+      const navigationRef = React.useRef(null)
+      const followTailRef = React.useRef(true)
+      const positionedRef = React.useRef(false)
+      const cardRefs = React.useRef(new Map())
+      const markRefs = React.useRef(new Map())
+      const firstMarkId = marks[0]?.key ?? null
+      const activeMarkId = marks.some((mark) => mark.key === activeGroupId)
+        ? activeGroupId
+        : firstMarkId
+      const previewIndex = previewGroupId === null
+        ? -1
+        : marks.findIndex((mark) => mark.key === previewGroupId)
+      const previewMark = previewIndex >= 0 ? marks[previewIndex] : null
+      const railContentHeight = marks.length * RAIL_SPACING_PX + RAIL_INSET_PX * 2
+      let previewCenter = 0
+      if (previewMark !== null) {
+        previewCenter = RAIL_INSET_PX + previewIndex * RAIL_SPACING_PX + RAIL_SPACING_PX / 2 - railScrollTop
+        if (railViewportHeight > 0) {
+          previewCenter = Math.max(18, Math.min(previewCenter, Math.max(18, railViewportHeight - 18)))
+        }
+      }
+
+      function registerCard(key, element) {
+        if (element === null || element === undefined) cardRefs.current.delete(key)
+        else cardRefs.current.set(key, element)
+      }
+
+      // Only the inner element is a scroll container. After a hot reload React
+      // can keep this outer node and its old scrollTop, which would shift both
+      // the report list and the absolutely positioned rail out of the viewport.
+      function resetRootScroll(element) {
+        if (element && element.scrollTop !== 0) element.scrollTop = 0
+      }
+
+      /**
+       * Pick the latest question group whose first report crossed the reading
+       * band. A recent jump keeps its selected group while the transcript
+       * scrolls. Also remember whether the reader is following the newest end.
+       */
+      function syncActiveFromViewport() {
+        const scroller = scrollRef.current
+        const first = marks[0]?.key ?? null
+        if (!scroller || typeof scroller.getBoundingClientRect !== 'function') {
+          setActiveGroupId((current) => current === first ? current : first)
+          return
+        }
+        const scrollerTop = scroller.getBoundingClientRect().top
+        const viewportHeight = Number.isFinite(scroller.clientHeight) ? scroller.clientHeight : 0
+        const threshold = scrollerTop + Math.min(140, Math.max(0, viewportHeight * 0.3))
+        const pending = navigationRef.current
+        if (pending !== null) {
+          const target = cardRefs.current.get(pending.anchorKey)
+          const rect = target && typeof target.getBoundingClientRect === 'function'
+            ? target.getBoundingClientRect()
+            : null
+          const reached = rect !== null && rect.top <= threshold && rect.bottom > scrollerTop
+          if (!reached && Date.now() < pending.until) return
+          navigationRef.current = null
+        }
+        const hasMetrics = Number.isFinite(scroller.scrollHeight) && Number.isFinite(scroller.scrollTop)
+        const bottomDistance = hasMetrics ? scroller.scrollHeight - scroller.scrollTop - viewportHeight : NaN
+        const atBottom = hasMetrics && bottomDistance <= 2
+        if (hasMetrics) followTailRef.current = bottomDistance <= 24
+        let next = first
+        for (const mark of marks) {
+          const element = cardRefs.current.get(mark.anchorKey)
+          if (!element || typeof element.getBoundingClientRect !== 'function') continue
+          if (element.getBoundingClientRect().top <= threshold) next = mark.key
+          else break
+        }
+        if (atBottom) next = marks[marks.length - 1]?.key ?? next
+        setActiveGroupId((current) => current === next ? current : next)
+      }
+
+      function jumpToGroup(key) {
+        const mark = marks.find((candidate) => candidate.key === key)
+        const scroller = scrollRef.current
+        const anchor = mark ? cardRefs.current.get(mark.anchorKey) : null
+        setActiveGroupId(key)
+        followTailRef.current = false
+        if (!mark || !scroller || !anchor
+          || typeof scroller.getBoundingClientRect !== 'function'
+          || typeof anchor.getBoundingClientRect !== 'function') return
+        const targetTop = Math.max(0,
+          scroller.scrollTop + anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 18)
+        const willMove = Math.abs(targetTop - scroller.scrollTop) > 1
+        navigationRef.current = willMove
+          ? { key, anchorKey: mark.anchorKey, until: Date.now() + 2_500 }
+          : null
+        const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
+        if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: targetTop, behavior })
+        else scroller.scrollTop = targetTop
+      }
+
+      // Start at the newest end like the conversation. Once the reader has
+      // scrolled up, new reports must not pull the view away from old history.
+      // Every report count is in the signature, so an appended report in the
+      // same question also reaches this effect.
+      React.useEffect(() => {
+        if (marks.length === 0) {
+          positionedRef.current = false
+          followTailRef.current = true
+          return
+        }
+        const scroller = scrollRef.current
+        if (scroller && Number.isFinite(scroller.scrollHeight)) {
+          if (!positionedRef.current) {
+            positionedRef.current = true
+            followTailRef.current = true
+          }
+          if (followTailRef.current) scroller.scrollTop = scroller.scrollHeight
+        }
+        syncActiveFromViewport()
+      }, [marksSignature])
+
+      // Keep the active mark visible when a long report history overflows the rail.
+      React.useEffect(() => {
+        const rail = railRef.current
+        const activeMark = activeMarkId === null ? null : markRefs.current.get(activeMarkId)
+        if (!rail || !activeMark || rail.scrollHeight <= rail.clientHeight) return
+        if (typeof rail.getBoundingClientRect !== 'function'
+          || typeof activeMark.getBoundingClientRect !== 'function') return
+        const railRect = rail.getBoundingClientRect()
+        const markRect = activeMark.getBoundingClientRect()
+        const top = markRect.top - railRect.top + rail.scrollTop
+        const bottom = top + markRect.height
+        const padding = 24
+        let target = null
+        if (top < rail.scrollTop + padding) target = Math.max(0, top - padding)
+        else if (bottom > rail.scrollTop + rail.clientHeight - padding) target = bottom - rail.clientHeight + padding
+        if (target === null) return
+        if (typeof rail.scrollTo === 'function') rail.scrollTo({ top: target, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+        else rail.scrollTop = target
+      }, [activeMarkId, marks.length])
+
+      // Measure the fade band after the rail mounts or the report set changes.
+      React.useEffect(() => {
+        const rail = railRef.current
+        if (!rail) {
+          setRailScrollTop(0)
+          setRailViewportHeight(0)
+          return
+        }
+        const top = rail.scrollTop
+        const height = rail.clientHeight
+        setRailScrollTop((current) => current === top ? current : top)
+        setRailViewportHeight((current) => current === height ? current : height)
+      }, [marksSignature])
 
       let livePanel = null
       if (active) {
@@ -742,7 +1101,7 @@ window.__ModuleLoader__.load({
       let content
       if (loading) {
         content = h('div', { className: 'dsh-ph-loading', role: 'status' }, t('loading'))
-      } else if (ordered.length === 0) {
+      } else if (reports.length === 0) {
         content = h(
           'div',
           { className: 'dsh-ph-empty', 'data-dsh-progress-empty': '' },
@@ -753,57 +1112,159 @@ window.__ModuleLoader__.load({
       } else {
         content = h(
           'div',
-          { className: 'dsh-ph-groups', 'data-dsh-progress-log': '', 'data-count': ordered.length },
+          { className: 'dsh-ph-groups', 'data-dsh-progress-log': '', 'data-count': reports.length },
           groups.map((group) => h(ReportGroup, {
             key: group.key,
             group,
             current: active && group.question !== null && group.question.id === currentQuestion?.id,
+            registerCard,
             t,
           })),
         )
       }
 
+      let rail = null
+      if (marks.length >= 2) {
+        const previewPhase = previewMark === null
+          ? null
+          : (phaseIcons[previewMark.report.phase] ? previewMark.report.phase : 'starting')
+        rail = h(
+          'nav',
+          {
+            className: 'dsh-ph-rail',
+            'data-dsh-progress-rail': '',
+            'aria-label': t('railLabel'),
+            onPointerLeave: () => setPreviewGroupId(null),
+          },
+          h(
+            'div',
+            {
+              ref: railRef,
+              className: `dsh-ph-rail-scroller${
+                railScrollTop > 1 ? ' dsh-ph-rail-fade-top' : ''
+              }${
+                railViewportHeight > 0 && railScrollTop + railViewportHeight < railContentHeight - 1
+                  ? ' dsh-ph-rail-fade-bottom'
+                  : ''
+              }`,
+              'data-dsh-progress-rail-scroll': '',
+              onScroll: (event) => {
+                const target = event.currentTarget
+                setRailScrollTop(target.scrollTop)
+                setRailViewportHeight(target.clientHeight)
+              },
+            },
+            h(
+              'div',
+              { className: 'dsh-ph-rail-marks', style: { height: `${marks.length * RAIL_SPACING_PX}px` } },
+              marks.map((mark, index) => {
+                const phase = phaseIcons[mark.report.phase] ? mark.report.phase : 'starting'
+                const previewed = mark.key === previewGroupId
+                return h('button', {
+                  key: mark.key,
+                  ref: (element) => {
+                    if (element === null || element === undefined) markRefs.current.delete(mark.key)
+                    else markRefs.current.set(mark.key, element)
+                  },
+                  type: 'button',
+                  className: 'dsh-ph-rail-mark',
+                  style: { top: `${index * RAIL_SPACING_PX}px` },
+                  'aria-label': t('railJump', {
+                    group: mark.groupLabel,
+                    phase: t(`phase.${phase}`),
+                  }),
+                  'aria-current': mark.key === activeMarkId ? 'true' : undefined,
+                  'aria-describedby': previewed ? RAIL_PREVIEW_ID : undefined,
+                  'data-dsh-progress-jump': mark.key,
+                  'data-active': mark.key === activeMarkId ? 'true' : undefined,
+                  'data-dsh-progress-jump-active': mark.key === activeMarkId ? 'true' : undefined,
+                  'data-preview': previewed ? 'true' : undefined,
+                  onClick: () => jumpToGroup(mark.key),
+                  onPointerEnter: () => setPreviewGroupId(mark.key),
+                  onFocus: () => setPreviewGroupId(mark.key),
+                  onBlur: () => setPreviewGroupId((current) => current === mark.key ? null : current),
+                })
+              }),
+            ),
+          ),
+          previewMark === null ? null : h(
+            'div',
+            {
+              id: RAIL_PREVIEW_ID,
+              role: 'tooltip',
+              className: 'dsh-ph-rail-preview',
+              'data-dsh-progress-rail-preview': '',
+              'data-dsh-progress-rail-preview-for': previewMark.key,
+              style: { '--dsh-ph-preview-center': `${previewCenter}px` },
+            },
+            h(
+              'div',
+              { className: 'dsh-ph-rail-preview-head' },
+              h('span', { className: 'dsh-ph-rail-preview-title' }, t('railPreviewTitle', {
+                group: previewMark.groupLabel,
+                index: previewMark.ordinal,
+              })),
+              h('span', { className: 'dsh-ph-rail-preview-meta' }, t('railPreviewMeta', {
+                phase: t(`phase.${previewPhase}`),
+                time: formatClock(previewMark.report.at),
+              })),
+            ),
+            h('p', { className: 'dsh-ph-rail-preview-text' }, previewMark.report.text),
+          ),
+        )
+      }
+
       return h(
         'div',
-        { className: 'dsh-ph-view', 'data-dsh-progress-view': '' },
+        { ref: resetRootScroll, className: 'dsh-ph-view', 'data-dsh-progress-view': '', 'data-conversation-composer-overlay': '' },
         style,
         h(
           'div',
-          { className: 'dsh-ph-inner' },
+          {
+            ref: scrollRef,
+            className: 'dsh-ph-scroll',
+            'data-dsh-progress-scroll': '',
+            onScroll: syncActiveFromViewport,
+          },
           h(
-            'header',
-            { className: 'dsh-ph-head' },
+            'div',
+            { className: 'dsh-ph-inner' },
             h(
-              'div',
-              { className: 'dsh-ph-head-main' },
-              h('span', { className: 'dsh-ph-mark', 'aria-hidden': 'true' }, h(Icon, { shapes: reportMark })),
+              'header',
+              { className: 'dsh-ph-head' },
               h(
                 'div',
-                null,
-                h('h2', { className: 'dsh-ph-title', id: 'dsh-ph-title' }, t('title')),
-                h('p', { className: 'dsh-ph-intro' }, t('intro')),
+                { className: 'dsh-ph-head-main' },
+                h('span', { className: 'dsh-ph-mark', 'aria-hidden': 'true' }, h(Icon, { shapes: reportMark })),
+                h(
+                  'div',
+                  null,
+                  h('h2', { className: 'dsh-ph-title', id: 'dsh-ph-title' }, t('title')),
+                  h('p', { className: 'dsh-ph-intro' }, t('intro')),
+                ),
+              ),
+              h(
+                'span',
+                { className: 'dsh-ph-privacy', 'data-dsh-progress-privacy': '' },
+                h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, lockMark.map(([tag, attrs], index) => h(tag, { key: index, ...attrs }))),
+                t('privacy'),
               ),
             ),
+            livePanel,
             h(
-              'span',
-              { className: 'dsh-ph-privacy', 'data-dsh-progress-privacy': '' },
-              h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, lockMark.map(([tag, attrs], index) => h(tag, { key: index, ...attrs }))),
-              t('privacy'),
+              'section',
+              { className: 'dsh-ph-log', 'aria-labelledby': 'dsh-ph-title' },
+              h(
+                'div',
+                { className: 'dsh-ph-section-head' },
+                h('div', { className: 'dsh-ph-section-title' }, h('h3', null, t('logTitle')), reports.length > 0 ? h('span', { className: 'dsh-ph-report-count', 'data-dsh-progress-count': '' }, t('reportCount', { count: reports.length })) : null),
+                reports.length > 1 ? h('span', { className: 'dsh-ph-order' }, t('oldestFirst')) : null,
+              ),
+              content,
             ),
-          ),
-          livePanel,
-          h(
-            'section',
-            { className: 'dsh-ph-log', 'aria-labelledby': 'dsh-ph-title' },
-            h(
-              'div',
-              { className: 'dsh-ph-section-head' },
-              h('div', { className: 'dsh-ph-section-title' }, h('h3', null, t('logTitle')), reports.length > 0 ? h('span', { className: 'dsh-ph-report-count', 'data-dsh-progress-count': '' }, t('reportCount', { count: ordered.length })) : null),
-              reports.length > 1 ? h('span', { className: 'dsh-ph-order' }, t('newestFirst')) : null,
-            ),
-            content,
           ),
         ),
+        rail,
       )
     }
     ProgressReportView.displayName = 'ProgressReportView'
