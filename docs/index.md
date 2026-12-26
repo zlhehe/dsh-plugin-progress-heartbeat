@@ -33,7 +33,18 @@ This plugin gives a running DSH task a readable voice. Instead of exposing the l
 
 When active, `phase` is one of `starting`, `thinking`, `answering`, `tool`, or `reviewing`. `pending` holds the ids of tool calls whose results have not arrived. `nextReportAt` is either `lastReportAt + intervalMs` or, before the first report, `startedAt + 60_000`. Invalid states are rejected by the schema; unrelated events return the same state reference. A finished turn folds back to the initial idle state.
 
-`progressHeartbeatLog` is a second, lightweight projection (`stateVersion: 1`): `{ version: 1, reports: [...] }`, ordered oldest to newest, keeping the latest **200** valid reports. It gives the tab durable history independently of the live countdown, which disappears when a turn ends.
+`progressHeartbeatLog` is a second, lightweight projection (`stateVersion: 2`). Reports stay ordered oldest to newest and only the latest **200** valid reports are kept:
+
+```js
+{
+  version: 2,
+  reports: [{ id, text, phase, at, turn, step, elapsedMs, index,
+              intervalMs, nextReportAt, taskKey, requestId }],
+  questions: [{ id, text, attachments, truncated }]
+}
+```
+
+`questions` holds bounded, display-only previews of **real user questions** and `requestId` links each report to the latest one. It gives the tab durable history and question context independently of the live countdown, which disappears when a turn ends. Version 1 logs are treated as stale and replaced by a fresh version-2 projection when the next event is folded.
 
 The durable record appended for each report is:
 
@@ -46,6 +57,14 @@ data: {
 ```
 
 `at` is publication time. `index` is the report number within the turn; `intervalMs` is the interval that begins at this report; `nextReportAt` must equal `at + intervalMs`. The log ignores invalid, duplicate, or out-of-order records.
+
+## Question attribution and legacy history
+
+- Only `user/message` events whose `data.source.kind === 'user'` create a question. Runtime reminders, automatic goal continuations, tool results, and other non-user messages never start a new group. Steering messages are user questions even when they arrive in the middle of a DSH turn.
+- `readUserQuestion` reads string or block-array content, collects text blocks, counts other blocks as attachments, collapses whitespace, and keeps at most **240 Unicode code points**. It stores `{ id, text, attachments, truncated }`; empty/whitespace-only messages without attachments are ignored, and attachment payloads are never copied.
+- The projection numbers real questions in order within the session. A report is attributed to the latest question seen before it, even across an automatic turn/start. If no real user question has been seen, `requestId` is `null`. Once a question exists, a report without that link is considered malformed.
+- When 200 reports are exceeded, old questions are dropped too. Only questions referenced by retained reports, plus the current latest question, remain, so the preview storage stays bounded.
+- Existing reports with `requestId: null` are v1.3.2-and-earlier history. The UI keeps them in separate “Earlier history · turn N” groups (by their original turn) and never mixes them with an attributed question. Old logs do not gain invented question text.
 
 ## Inputs available to the auxiliary call
 
@@ -93,8 +112,8 @@ Constants: `BASE_INTERVAL_MS = 60_000`, `REPEAT_INTERVAL_MS = 120_000`, `RETRY_M
 
 `client.js` registers `{ id: 'progress-heartbeat', order: 10, label: localized tab label }` through `conversation.view`, and injects its component with `sessions`, `session`, `projections`, and `locale` services. It reads `progressHeartbeat`, `progressHeartbeatLog`, and the runtime's `running` flag.
 
-- While active, a live header shows the phase badge, current turn/step, elapsed time, and a countdown to the next report. It distinguishes an unchanged task's two-minute rhythm from a one-minute rhythm.
-- History cards are newest first. Each displays its number, localized phase, turn/step, local publication time, text, elapsed time at publication, and a cadence footnote. The snapshot wording and phase remain fixed when UI language changes or later reports arrive.
+- While active, a live header shows the phase badge, step, elapsed time, a countdown to the next report, and the latest question's number, Current badge, and preview. It distinguishes an unchanged task's two-minute rhythm from a one-minute rhythm.
+- History is grouped by question. A group header shows “Question N” (or the legacy “Earlier history · turn N”), the Current badge when the task is active on the latest question, the bounded prompt preview with attachment count, and how many reports it contains. Groups are ordered by their latest report; within a group the newest report comes first. Card numbering restarts at #1 for each group, while total report count remains global. Each card displays its group-local number, localized phase, step, local publication time, text, elapsed time at publication, and cadence footnote. Stored wording and phase stay fixed when UI language changes or later reports arrive.
 - Header metadata uses the existing locale service, re-rendering labels in Chinese or English. The reports themselves are not translated after storage.
 - A one-second clock runs only while the component is mounted, the session is running, and the projection is active. The host owns the reporting timer; hiding the tab or closing the browser does not pause or duplicate report generation.
 - Accessibility: the active view exposes the live status text, each report as a list item with readable label, and a persistent polite live region that announces new committed reports rather than ticking counters. When idle/stopped, the countdown is removed while stored cards remain readable.
@@ -103,4 +122,4 @@ Constants: `BASE_INTERVAL_MS = 60_000`, `REPEAT_INTERVAL_MS = 120_000`, `RETRY_M
 
 Automated tests in `test/projection.test.js` cover projection validation/folding, semantic summary parsing and fallback, same-task backoff, changed-task reset, user/todo boundary behavior, one in-flight request, retries, timeouts, late errors after abort, write failure recovery, hydration, disposal, and host wiring. `test/client.test.js` mounts the real browser artifact against a lightweight hook harness to check the sole `conversation.view` registration, localization, countdown behavior, newest-first history, stable wording, and idle/loading states.
 
-The real desktop check must confirm three things beyond unit tests: the loaded bundle exposes a separate tab (not a chat card or dock), host records in the copied release can be replayed for history, and a running task publishes natural-language model summaries. Historical v1/v2 records remain valid as plain history, but their wording reflects the old extract-based implementation; only reports produced after v1.3 is loaded represent the summarized behaviour.
+The real desktop check must confirm three things beyond unit tests: the loaded bundle exposes a separate tab (not a chat card or dock), reports are actually grouped under the corresponding user question and survive reload, and a running task publishes natural-language model summaries. Historical v1/v2 records remain valid as plain history, but their wording reflects the old extract-based implementation; only reports produced after v1.3 is loaded represent the summarized behaviour.

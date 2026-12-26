@@ -9,6 +9,7 @@ import {
   REPORT_LOG_KEY,
   REPORT_LOG_LIMIT,
   REPORT_LOG_VERSION,
+  REQUEST_PREVIEW_MAX_LENGTH,
   REPEAT_INTERVAL_MS,
   SCHEMA_VERSION,
   SUMMARY_MAX_LENGTH,
@@ -31,6 +32,7 @@ import {
   progressHeartbeatProjection,
   progressReportLogProjection,
   readReportData,
+  readUserQuestion,
   setProgressPhase,
 } from '../lib.js'
 import {
@@ -428,7 +430,8 @@ test('report data parser enforces a bounded, self-consistent record', () => {
 
 test('report log projection keeps chronological valid records, ignores noise and enforces the limit', () => {
   let log = initProgressReportLog()
-  assert.deepEqual(log, { version: REPORT_LOG_VERSION, reports: [] })
+  assert.equal(REPORT_LOG_VERSION, 2)
+  assert.deepEqual(log, { version: REPORT_LOG_VERSION, reports: [], questions: [] })
   assert.deepEqual(parseProgressReportLog(log), log)
   assert.equal(progressReportLogProjection.key, REPORT_LOG_KEY)
   assert.equal(progressReportLogProjection.wire.summary, false)
@@ -438,16 +441,20 @@ test('report log projection keeps chronological valid records, ignores noise and
   const state = startTurn(0)
   const first = reportFor(state, 60_000)
   log = foldProgressReportLog(log, event(RECORD_TYPE, first, 60_000))
-  assert.deepEqual(log.reports, [first])
+  assert.deepEqual(log.reports, [{ ...first, requestId: null }])
+  assert.equal(log.questions.length, 0)
   assert.strictEqual(foldProgressReportLog(log, event(RECORD_TYPE, first, 70_000)), log)
   assert.strictEqual(foldProgressReportLog(log, event(RECORD_TYPE, { ...first, text: ' ' }, 70_000)), log)
   assert.strictEqual(foldProgressReportLog(log, event('unrelated', {}, 70_000)), log)
   assert.strictEqual(foldProgressReportLog(log, null), log)
+  assert.strictEqual(foldProgressReportLog(log, event('user/message', { source: { kind: 'runtime-context' }, content: [{ type: 'text', text: 'reminder' }] }, 70_000)), log)
+  assert.strictEqual(foldProgressReportLog(log, event('user/message', { source: { kind: 'user' }, content: [{ type: 'text', text: '  \n ' }] }, 70_000)), log)
 
   const after = withReport(state, 60_000)
   const second = reportFor(after, 180_000)
   log = foldProgressReportLog(log, event(RECORD_TYPE, second, 180_000))
   assert.deepEqual(log.reports.map((entry) => entry.id), [first.id, second.id])
+  assert.deepEqual(log.reports.map((entry) => entry.requestId), [null, null])
 
   const third = { ...second, id: 'ph-earlier', at: 100_000, nextReportAt: 160_000 }
   assert.strictEqual(foldProgressReportLog(log, event(RECORD_TYPE, third, 180_001)), log)
@@ -455,6 +462,9 @@ test('report log projection keeps chronological valid records, ignores noise and
   let bounded = initProgressReportLog()
   let priorAt = 0
   for (let index = 1; index <= REPORT_LOG_LIMIT + 5; index += 1) {
+    bounded = foldProgressReportLog(bounded, event('user/message', {
+      source: { kind: 'user' }, content: [{ type: 'text', text: `问题 ${index}` }],
+    }, index))
     const at = 60_000 + index * 60_000
     const report = { ...first, id: `ph-bound-${index}`, at, nextReportAt: at + first.intervalMs, index, elapsedMs: at }
     bounded = foldProgressReportLog(bounded, event(RECORD_TYPE, report, at))
@@ -464,16 +474,99 @@ test('report log projection keeps chronological valid records, ignores noise and
   assert.equal(bounded.reports[0].id, 'ph-bound-6')
   assert.equal(bounded.reports.at(-1).id, `ph-bound-${REPORT_LOG_LIMIT + 5}`)
   assert.equal(bounded.reports.at(-1).at, priorAt)
+  assert.equal(bounded.reports[0].requestId, 6)
+  assert.equal(bounded.reports.at(-1).requestId, REPORT_LOG_LIMIT + 5)
+  assert.equal(bounded.questions.length, REPORT_LOG_LIMIT)
+  assert.equal(bounded.questions[0].id, 6)
+  assert.equal(bounded.questions[0].text, '问题 6')
+  assert.equal(bounded.questions.at(-1).id, REPORT_LOG_LIMIT + 5)
   assert.deepEqual(parseProgressReportLog(bounded), bounded)
 
   const last = bounded.reports.at(-1)
   for (const bad of [
-    null, [], { ...bounded, version: 2 }, { ...bounded, reports: {} },
+    null, [], { ...bounded, version: REPORT_LOG_VERSION + 1 }, { ...bounded, reports: {} }, { ...bounded, questions: {} },
     { ...bounded, reports: [...bounded.reports.slice(0, -1), last, last] },
     { ...bounded, reports: [last, ...bounded.reports.slice(0, -1)] },
     { ...bounded, reports: [...bounded.reports, last] },
     { ...bounded, reports: [{ ...last, text: '' }] },
+    { ...bounded, reports: [{ ...last, requestId: 999 }] },
+    { ...bounded, reports: [...bounded.reports.slice(0, -1), { ...last, requestId: null }] },
+    { ...bounded, reports: bounded.reports.map((entry, index) => index === 2 ? { ...entry, requestId: 6 } : entry) },
+    { ...bounded, questions: [...bounded.questions.slice(0, -1), bounded.questions[0]] },
+    { ...bounded, questions: [...bounded.questions.slice(0, -1), { ...bounded.questions.at(-1), text: ' 未归一化 ' }] },
+    { ...bounded, questions: [...bounded.questions.slice(0, -1), { ...bounded.questions.at(-1), attachments: -1 }] },
+    { ...bounded, questions: [...bounded.questions.slice(0, -1), { ...bounded.questions.at(-1), text: '字'.repeat(REQUEST_PREVIEW_MAX_LENGTH + 1) }] },
   ]) assert.throws(() => parseProgressReportLog(bad), /progressHeartbeat:/)
+})
+
+test('report history follows real user questions across steps, turns and steering, with bounded prompt previews', () => {
+  let log = initProgressReportLog()
+  const first = reportFor(startTurn(0), 60_000)
+  const reportAt = (number) => {
+    const at = 50_000 + number * 60_000
+    return { ...first, id: `ph-question-${number}`, at, nextReportAt: at + BASE_INTERVAL_MS, index: number, elapsedMs: at }
+  }
+  const user = (content, time = 1) => event('user/message', { source: { kind: 'user' }, content }, time)
+  const add = (entry) => { log = foldProgressReportLog(log, entry) }
+
+  assert.deepEqual(readUserQuestion({
+    source: { kind: 'runtime-context' }, content: [{ type: 'text', text: 'injected reminder' }],
+  }), null)
+  assert.deepEqual(readUserQuestion({ source: { kind: 'user' }, content: '  ' }), null)
+  assert.equal(readUserQuestion({
+    source: { kind: 'user' }, content: Array.from({ length: 10_002 }, () => ({ type: 'image' })),
+  }).attachments, 10_000)
+  add(event('user/message', { source: { kind: 'runtime-context' }, content: [{ type: 'text', text: 'not a question' }] }))
+  add(event('user/message', { source: { kind: 'goal' }, content: [{ type: 'text', text: 'automatic goal' }] }))
+  assert.equal(log.questions.length, 0)
+
+  add(user([{ type: 'text', text: '  第一问\n  保留   空格  ' }]))
+  assert.deepEqual(log.questions, [{ id: 1, text: '第一问 保留 空格', attachments: 0, truncated: false }])
+  add(event(RECORD_TYPE, reportAt(1), reportAt(1).at))
+  add(event(RECORD_TYPE, reportAt(2), reportAt(2).at))
+  assert.deepEqual(log.reports.map((entry) => entry.requestId), [1, 1])
+
+  // A steering message inside the same DSH turn starts a new question.
+  add(user([
+    { type: 'text', text: '追加问题' },
+    { type: 'image', data: 'never persisted' },
+    { type: 'file', data: 'never persisted' },
+  ]))
+  assert.deepEqual(log.questions.at(-1), { id: 2, text: '追加问题', attachments: 2, truncated: false })
+  add(event(RECORD_TYPE, reportAt(3), reportAt(3).at))
+  assert.equal(log.reports.at(-1).requestId, 2)
+  assert.equal(JSON.stringify(log).includes('never persisted'), false, 'attachment payloads never enter the log projection')
+
+  // An automatic goal continuation starts another turn but no new user question.
+  add(event('turn/start', { turn: 9 }, reportAt(3).at + 1))
+  add(event('user/message', { source: { kind: 'goal' }, content: [{ type: 'text', text: 'continue automatically' }] }))
+  add(event(RECORD_TYPE, reportAt(4), reportAt(4).at))
+  assert.equal(log.reports.at(-1).requestId, 2)
+  assert.equal(log.questions.length, 2)
+
+  // A screenshot-only message is still a distinct question in the history.
+  add(user([{ type: 'image', data: 'never persisted either' }]))
+  assert.deepEqual(log.questions.at(-1), { id: 3, text: '', attachments: 1, truncated: false })
+  add(event(RECORD_TYPE, reportAt(5), reportAt(5).at))
+  assert.equal(log.reports.at(-1).requestId, 3)
+
+  // Whitespace is normalized before a Unicode-safe preview is clipped.
+  const long = `长文\n${'😀'.repeat(250)}`
+  add(user([{ type: 'text', text: long }]))
+  const clipped = log.questions.at(-1)
+  assert.equal(clipped.id, 4)
+  assert.equal(clipped.truncated, true)
+  assert.equal(Array.from(clipped.text).length, REQUEST_PREVIEW_MAX_LENGTH)
+  assert.ok(clipped.text.startsWith('长文 😀'))
+  assert.equal(clipped.text.includes('\uFFFD'), false)
+  assert.equal(clipped.attachments, 0)
+  add(event(RECORD_TYPE, reportAt(6), reportAt(6).at))
+  assert.equal(log.reports.at(-1).requestId, 4)
+  assert.deepEqual(parseProgressReportLog(log), log)
+
+  // A malformed old checkpoint is safely replaced rather than crashing the fold.
+  const rebuilt = foldProgressReportLog({ version: 1, reports: [{ id: 'old' }] }, event(RECORD_TYPE, reportAt(1), reportAt(1).at))
+  assert.deepEqual(rebuilt, { version: REPORT_LOG_VERSION, reports: [{ ...reportAt(1), requestId: null }], questions: [] })
 })
 
 test('host apply registers the projection, wires the reporter and disposes its timers', async () => {

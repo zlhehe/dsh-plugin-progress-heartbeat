@@ -25,13 +25,19 @@ window.__ModuleLoader__.load({
         liveTitle: '任务进行中',
         nextLabel: '距下次汇报',
         soon: '正在整理本次汇报…',
-        liveMeta: '第 {turn} 轮 · 第 {step} 步 · 已用时 {elapsed}',
-        liveMetaPreparing: '第 {turn} 轮 · 已用时 {elapsed}',
+        liveMeta: '第 {step} 步 · 已用时 {elapsed}',
+        liveMetaPreparing: '准备中 · 已用时 {elapsed}',
         cadence60: '任务有变化 · 1 分钟节奏',
         cadence120: '任务未变 · 2 分钟节奏',
         logTitle: '汇报记录',
         reportCount: '{count} 条',
-        newestFirst: '最新在前',
+        newestFirst: '最新在前 · 按提问分组',
+        requestLabel: '第 {number} 次提问',
+        requestCurrent: '当前',
+        legacyLabel: '较早的汇报 · 第 {turn} 轮',
+        legacyPrompt: '旧版记录没有保存对应的提问原文',
+        attachmentCount: '另附 {count} 个附件',
+        attachmentOnly: '仅发送了 {count} 个附件',
         loading: '正在读取汇报记录…',
         emptyActiveTitle: '第一份汇报正在路上',
         emptyActiveNote: '任务开始约 1 分钟后，这里会出现第一份进度，不需要打断对话。',
@@ -39,8 +45,8 @@ window.__ModuleLoader__.load({
         emptyIdleNote: '开始一个需要持续推进的任务后，插件会在约 1 分钟后把第一条进度放到这里。',
         reportTitle: '进度汇报 #{index}',
         reportAria: '进度汇报 #{index}：{text} 已用时 {elapsed}。',
-        meta: '第 {turn} 轮 · 第 {step} 步',
-        metaPreparing: '第 {turn} 轮 · 准备中',
+        meta: '第 {step} 步',
+        metaPreparing: '准备中',
         elapsed: '已用时 {elapsed}',
         interval60: '任务变化后约 1 分钟再汇报',
         interval120: '任务未变，约 2 分钟后再汇报',
@@ -58,13 +64,19 @@ window.__ModuleLoader__.load({
         liveTitle: 'Task in progress',
         nextLabel: 'Next report in',
         soon: 'Writing this report…',
-        liveMeta: 'Turn {turn} · Step {step} · elapsed {elapsed}',
-        liveMetaPreparing: 'Turn {turn} · elapsed {elapsed}',
+        liveMeta: 'Step {step} · elapsed {elapsed}',
+        liveMetaPreparing: 'Preparing · elapsed {elapsed}',
         cadence60: 'Task changed · 1-minute cadence',
         cadence120: 'Same task · 2-minute cadence',
         logTitle: 'Report history',
         reportCount: '{count} reports',
-        newestFirst: 'Newest first',
+        newestFirst: 'Newest first · grouped by question',
+        requestLabel: 'Question {number}',
+        requestCurrent: 'Current',
+        legacyLabel: 'Earlier history · turn {turn}',
+        legacyPrompt: 'Older records did not keep the original question',
+        attachmentCount: 'plus {count} attachments',
+        attachmentOnly: 'Sent {count} attachments only',
         loading: 'Loading reports…',
         emptyActiveTitle: 'The first report is on its way',
         emptyActiveNote: 'About a minute after the task starts, its first progress note will appear here without interrupting the conversation.',
@@ -72,8 +84,8 @@ window.__ModuleLoader__.load({
         emptyIdleNote: 'Start a task that keeps running, and the first note will appear here after about a minute.',
         reportTitle: 'Progress report #{index}',
         reportAria: 'Progress report #{index}: {text} Elapsed {elapsed}.',
-        meta: 'Turn {turn} · Step {step}',
-        metaPreparing: 'Turn {turn} · Preparing',
+        meta: 'Step {step}',
+        metaPreparing: 'Preparing',
         elapsed: 'Elapsed {elapsed}',
         interval60: 'About 1 minute until the next report after a task change',
         interval120: 'Task unchanged; about 2 minutes until the next report',
@@ -175,13 +187,13 @@ window.__ModuleLoader__.load({
   box-sizing: border-box;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-caption) 7%, transparent);
 }
-.dsh-ph-live-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dsh-ph-live-main { display: flex; align-items: flex-start; flex: 1 1 360px; gap: 12px; min-width: 0; }
 .dsh-ph-pulse {
   position: relative;
   flex: 0 0 auto;
   width: 9px;
   height: 9px;
-  margin: 0 3px;
+  margin: 7px 3px 0;
   border-radius: 50%;
   background: var(--dsw-alias-brand-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 15%, transparent);
@@ -219,6 +231,20 @@ window.__ModuleLoader__.load({
   line-height: 19px;
   font-variant-numeric: tabular-nums;
 }
+.dsh-ph-live-request {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 1px 7px;
+  margin: 3px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.dsh-ph-live-request-label { flex: 0 0 auto; color: var(--dsw-alias-brand-primary); font-weight: 500; }
+.dsh-ph-live-request .dsh-ph-current-tag { align-self: center; }
+.dsh-ph-live-request-text { min-width: 0; }
 .dsh-ph-count { flex: 0 0 auto; text-align: right; }
 .dsh-ph-count-label { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
 .dsh-ph-count-value {
@@ -245,6 +271,61 @@ window.__ModuleLoader__.load({
 .dsh-ph-section-title h3 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 600; line-height: 24px; }
 .dsh-ph-report-count { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dsh-ph-order { color: var(--dsw-alias-label-caption); font-size: 12px; }
+.dsh-ph-groups { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.dsh-ph-group { min-width: 0; }
+.dsh-ph-group + .dsh-ph-group {
+  padding-top: 20px;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 78%, transparent);
+}
+.dsh-ph-group-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin: 0 2px 7px;
+}
+.dsh-ph-request-label {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.dsh-ph-group[data-current="true"] .dsh-ph-request-label { color: var(--dsw-alias-brand-primary); }
+.dsh-ph-current-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 11%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.dsh-ph-group-count {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.dsh-ph-request-prompt {
+  margin: 0 0 12px;
+  padding: 7px 11px 7px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 48%, var(--dsw-alias-border-l1));
+  border-radius: 0 8px 8px 0;
+  color: var(--dsw-alias-label-secondary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, var(--dsw-alias-bg-layer-1));
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+}
+.dsh-ph-group[data-current="true"] .dsh-ph-request-prompt {
+  border-left-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+}
 .dsh-ph-list { position: relative; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .dsh-ph-list::before {
   content: "";
@@ -417,6 +498,64 @@ window.__ModuleLoader__.load({
         && Number.isFinite(report.elapsedMs)
         && (report.step === null || Number.isSafeInteger(report.step))
         && (report.intervalMs === BASE_INTERVAL_MS || report.intervalMs === REPEAT_INTERVAL_MS)
+        && (report.requestId === undefined || report.requestId === null
+          || (Number.isSafeInteger(report.requestId) && report.requestId > 0))
+    }
+
+    function isQuestion(question) {
+      return question !== null
+        && typeof question === 'object'
+        && Number.isSafeInteger(question.id)
+        && question.id > 0
+        && typeof question.text === 'string'
+        && typeof question.truncated === 'boolean'
+        && Number.isSafeInteger(question.attachments)
+        && question.attachments >= 0
+        && (question.text.trim().length > 0 || question.attachments > 0)
+    }
+
+    /** A bounded prompt excerpt is only a label; it never feeds the reporter. */
+    function questionPreview(question, t) {
+      const text = question.text + (question.truncated ? '…' : '')
+      if (question.attachments <= 0) return text
+      return text.length > 0
+        ? `${text} ${t('attachmentCount', { count: question.attachments })}`
+        : t('attachmentOnly', { count: question.attachments })
+    }
+
+    /**
+     * Reports belong to the real user question that preceded them, even when a
+     * goal continuation spans turns or steering adds a question mid-turn.
+     * Older unattributed records fall back to their original turn grouping.
+     */
+    function groupReports(reports, questions) {
+      const byId = new Map()
+      for (const question of questions) {
+        if (!byId.has(question.id)) byId.set(question.id, question)
+      }
+      const grouped = new Map()
+      let order = 0
+      for (const report of reports) {
+        const question = report.requestId === undefined || report.requestId === null
+          ? null
+          : byId.get(report.requestId) ?? null
+        const key = question ? `question:${question.id}` : `legacy-turn:${report.turn}`
+        let group = grouped.get(key)
+        if (!group) {
+          group = { key, question: question ?? null, turn: report.turn, reports: [], order: order++ }
+          grouped.set(key, group)
+        }
+        group.reports.push(report)
+      }
+      const groups = Array.from(grouped.values())
+      const latestAt = (group) => group.reports[group.reports.length - 1].at
+      groups.sort((left, right) => latestAt(right) - latestAt(left) || right.order - left.order)
+      for (const group of groups) {
+        group.reports = group.reports
+          .map((report, index) => ({ report, ordinal: index + 1 }))
+          .reverse()
+      }
+      return groups
     }
 
     const phaseIcons = {
@@ -456,17 +595,17 @@ window.__ModuleLoader__.load({
      * One report is immutable: its wording, phase, cadence, and elapsed time
      * all come from the stored record. Live countdown state never rewrites it.
      */
-    function ReportCard({ report, t }) {
+    function ReportCard({ report, ordinal, t }) {
       const phase = phaseIcons[report.phase] ? report.phase : 'starting'
       const elapsed = formatElapsed(report.elapsedMs)
       const meta = report.step === null
-        ? t('metaPreparing', { turn: report.turn })
-        : t('meta', { turn: report.turn, step: report.step })
+        ? t('metaPreparing')
+        : t('meta', { step: report.step })
       const pace = report.intervalMs === REPEAT_INTERVAL_MS ? t('interval120') : t('interval60')
-      const aria = t('reportAria', { index: report.index, text: report.text, elapsed })
+      const aria = t('reportAria', { index: ordinal, text: report.text, elapsed })
       return h(
         'li',
-        { className: 'dsh-ph-item', 'data-dsh-progress-report': '', 'data-phase': phase, 'data-interval-ms': report.intervalMs },
+        { className: 'dsh-ph-item', 'data-dsh-progress-report': '', 'data-phase': phase, 'data-interval-ms': report.intervalMs, 'data-dsh-progress-number': ordinal },
         h('span', { className: 'dsh-ph-node', 'aria-hidden': 'true' }, h(PhaseGlyph, { phase })),
         h(
           'article',
@@ -474,7 +613,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dsh-ph-card-head' },
-            h('span', { className: 'dsh-ph-card-title' }, t('reportTitle', { index: report.index })),
+            h('span', { className: 'dsh-ph-card-title' }, t('reportTitle', { index: ordinal })),
             h('span', { className: 'dsh-ph-tag' }, t(`phase.${phase}`)),
             h('span', { className: 'dsh-ph-card-place' }, meta),
             h('time', { className: 'dsh-ph-card-time', dateTime: new Date(report.at).toISOString() }, formatClock(report.at)),
@@ -491,6 +630,38 @@ window.__ModuleLoader__.load({
       )
     }
     ReportCard.displayName = 'ProgressReportCard'
+
+    /** One user question and the reports that belong to it, newest report first. */
+    function ReportGroup({ group, current, t }) {
+      const question = group.question
+      const label = question ? t('requestLabel', { number: question.id }) : t('legacyLabel', { turn: group.turn })
+      const preview = question ? questionPreview(question, t) : t('legacyPrompt')
+      const titleId = `dsh-ph-question-${question ? question.id : `turn-${group.turn}`}`
+      return h(
+        'section',
+        {
+          className: 'dsh-ph-group',
+          'data-dsh-progress-group': '',
+          'data-dsh-progress-request': question ? question.id : `turn-${group.turn}`,
+          'data-current': current ? 'true' : undefined,
+          'aria-labelledby': titleId,
+        },
+        h(
+          'div',
+          { className: 'dsh-ph-group-head' },
+          h('span', { className: 'dsh-ph-request-label', id: titleId }, label),
+          current ? h('span', { className: 'dsh-ph-current-tag', 'data-dsh-progress-current': '' }, t('requestCurrent')) : null,
+          h('span', { className: 'dsh-ph-group-count', 'data-dsh-progress-group-count': '' }, t('reportCount', { count: group.reports.length })),
+        ),
+        h('p', { className: 'dsh-ph-request-prompt', 'data-dsh-progress-prompt': '', title: preview }, preview),
+        h(
+          'ol',
+          { className: 'dsh-ph-list' },
+          group.reports.map(({ report, ordinal }) => h(ReportCard, { key: report.id, report, ordinal, t })),
+        ),
+      )
+    }
+    ReportGroup.displayName = 'ProgressReportGroup'
 
     /**
      * The conversation-view tab. A one-second clock exists only while a task is
@@ -512,6 +683,11 @@ window.__ModuleLoader__.load({
 
       const reports = Array.isArray(log?.reports) ? log.reports.filter(isReport) : []
       const ordered = reports.slice().reverse()
+      const questions = Array.isArray(log?.questions)
+        ? log.questions.filter(isQuestion).slice().sort((left, right) => left.id - right.id)
+        : []
+      const groups = groupReports(reports, questions)
+      const currentQuestion = questions[questions.length - 1] ?? null
       const loading = log === undefined || log === null
       const style = h('style', { key: 'style', 'data-dsh-progress-heartbeat-style': '' }, css)
 
@@ -523,8 +699,9 @@ window.__ModuleLoader__.load({
         const countdown = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
         const phase = phaseIcons[live.phase] ? live.phase : 'starting'
         const meta = Number.isSafeInteger(live.step)
-          ? t('liveMeta', { turn: live.turn, step: live.step, elapsed })
-          : t('liveMetaPreparing', { turn: live.turn, elapsed })
+          ? t('liveMeta', { step: live.step, elapsed })
+          : t('liveMetaPreparing', { elapsed })
+        const promptPreview = currentQuestion ? questionPreview(currentQuestion, t) : null
         livePanel = h(
           'section',
           { className: 'dsh-ph-live', 'data-dsh-progress-live': '', 'data-phase': phase, 'aria-label': t('liveTitle') },
@@ -543,6 +720,13 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'dsh-ph-live-phase' }, t(`phase.${phase}`)),
               ),
               h('p', { className: 'dsh-ph-live-meta' }, meta),
+              currentQuestion ? h(
+                'p',
+                { className: 'dsh-ph-live-request', 'data-dsh-progress-live-prompt': '', title: promptPreview },
+                h('span', { className: 'dsh-ph-live-request-label' }, t('requestLabel', { number: currentQuestion.id })),
+                h('span', { className: 'dsh-ph-current-tag' }, t('requestCurrent')),
+                h('span', { className: 'dsh-ph-live-request-text' }, promptPreview),
+              ) : null,
             ),
           ),
           h(
@@ -568,9 +752,14 @@ window.__ModuleLoader__.load({
         )
       } else {
         content = h(
-          'ol',
-          { className: 'dsh-ph-list', 'data-dsh-progress-log': '', 'data-count': ordered.length },
-          ordered.map((report) => h(ReportCard, { key: report.id, report, t })),
+          'div',
+          { className: 'dsh-ph-groups', 'data-dsh-progress-log': '', 'data-count': ordered.length },
+          groups.map((group) => h(ReportGroup, {
+            key: group.key,
+            group,
+            current: active && group.question !== null && group.question.id === currentQuestion?.id,
+            t,
+          })),
         )
       }
 

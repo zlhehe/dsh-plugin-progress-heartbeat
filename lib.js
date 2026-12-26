@@ -18,8 +18,9 @@ export const ACTIVE_PHASES = Object.freeze(['starting', 'thinking', 'answering',
 export const SUMMARY_MAX_LENGTH = 600
 export const TASK_MAX_LENGTH = 120
 export const REPORT_LOG_KEY = 'progressHeartbeatLog'
-export const REPORT_LOG_VERSION = 1
+export const REPORT_LOG_VERSION = 2
 export const REPORT_LOG_LIMIT = 200
+export const REQUEST_PREVIEW_MAX_LENGTH = 240
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0
@@ -696,27 +697,103 @@ export const progressHeartbeatProjection = {
   stateVersion: SCHEMA_VERSION,
 }
 
+/**
+ * Read a real user question as a small, display-only label for report history.
+ * Runtime context, reminders, tool output and goal continuations are not user
+ * questions. Only a short preview is kept; full attachments are never copied.
+ */
+export function readUserQuestion(data) {
+  if (!isRecord(data) || data.source?.kind !== 'user') return null
+  let rawText = ''
+  let attachments = 0
+  if (typeof data.content === 'string') {
+    rawText = data.content
+  } else if (Array.isArray(data.content)) {
+    const parts = []
+    for (const block of data.content) {
+      if (!isRecord(block)) continue
+      if (block.type === 'text') {
+        if (typeof block.text === 'string') parts.push(block.text)
+      } else {
+        attachments += 1
+      }
+    }
+    rawText = parts.join('\n')
+  } else {
+    return null
+  }
+  const normalized = rawText.replace(/\s+/g, ' ').trim()
+  if (normalized.length === 0 && attachments === 0) return null
+  const characters = Array.from(normalized)
+  const truncated = characters.length > REQUEST_PREVIEW_MAX_LENGTH
+  const text = truncated ? characters.slice(0, REQUEST_PREVIEW_MAX_LENGTH).join('').trimEnd() : normalized
+  return { text, attachments: Math.min(attachments, 10_000), truncated }
+}
+
+/** Keep only questions referenced by retained reports, plus the current one. */
+function pruneReportQuestions(questions, reports, currentId) {
+  const keep = new Set()
+  for (const report of reports) {
+    if (report.requestId !== null) keep.add(report.requestId)
+  }
+  if (currentId !== null) keep.add(currentId)
+  return questions.filter((question) => keep.has(question.id))
+}
+
 /** The browseable report history is separate from the short-lived live timer. */
 export function initProgressReportLog() {
-  return { version: REPORT_LOG_VERSION, reports: [] }
+  return { version: REPORT_LOG_VERSION, reports: [], questions: [] }
 }
 
 export function parseProgressReportLog(value) {
   check(isRecord(value), 'report log must be an object')
   check(value.version === REPORT_LOG_VERSION, 'unsupported report log version')
   check(Array.isArray(value.reports), 'report log entries must be an array')
+  check(Array.isArray(value.questions), 'report log questions must be an array')
   check(value.reports.length <= REPORT_LOG_LIMIT, 'report log is too large')
+  check(value.questions.length <= REPORT_LOG_LIMIT + 1, 'report log has too many questions')
+  const questions = []
+  const questionIds = new Set()
+  for (const entry of value.questions) {
+    check(isRecord(entry), 'invalid report log question')
+    const { id, text, attachments, truncated } = entry
+    check(isPositive(id) && !questionIds.has(id), 'invalid report log question id')
+    check(questions.length === 0 || id > questions[questions.length - 1].id, 'report log questions are out of order')
+    check(typeof text === 'string', 'report log question text must be a string')
+    check(Array.from(text).length <= REQUEST_PREVIEW_MAX_LENGTH, 'report log question text is too long')
+    check(text === text.replace(/\s+/g, ' ').trim(), 'report log question text is not normalized')
+    check(isCount(attachments) && attachments <= 10_000, 'invalid report log question attachments')
+    check(typeof truncated === 'boolean', 'report log question truncated must be a boolean')
+    check(truncated === false || text.length > 0, 'empty report log question cannot be truncated')
+    check(text.length > 0 || attachments > 0, 'report log question is empty')
+    questionIds.add(id)
+    questions.push({ id, text, attachments, truncated })
+  }
   const seen = new Set()
   const reports = []
+  const referenced = new Set()
+  let previousQuestionId = null
   for (const entry of value.reports) {
     const report = readReportData(entry)
     check(report !== null, 'invalid report log entry')
+    check(isRecord(entry) && (entry.requestId === null || isPositive(entry.requestId)), 'invalid report log question reference')
+    check(entry.requestId === null || questionIds.has(entry.requestId), 'report log references an unknown question')
+    check(entry.requestId === null || previousQuestionId === null || entry.requestId >= previousQuestionId, 'report log question references are out of order')
+    check(entry.requestId !== null || previousQuestionId === null, 'report log entry is not assigned to a question')
+    if (entry.requestId !== null) {
+      previousQuestionId = entry.requestId
+      referenced.add(entry.requestId)
+    }
     check(!seen.has(report.id), 'duplicate report log entry')
     check(reports.length === 0 || report.at >= reports[reports.length - 1].at, 'report log is out of order')
     seen.add(report.id)
-    reports.push(report)
+    reports.push({ ...report, requestId: entry.requestId })
   }
-  return { version: REPORT_LOG_VERSION, reports }
+  const currentId = questions.at(-1)?.id ?? null
+  for (const question of questions) {
+    check(referenced.has(question.id) || question.id === currentId, 'report log has an unused question')
+  }
+  return { version: REPORT_LOG_VERSION, reports, questions }
 }
 
 export const reportLogSchema = { parse: parseProgressReportLog }
@@ -726,15 +803,30 @@ export const reportLogSchema = { parse: parseProgressReportLog }
  * This projection is UI-only: the browser reads it, and model context never does.
  */
 export function foldProgressReportLog(state, event) {
-  if (!isRecord(event) || event.type !== RECORD_TYPE) return state
+  if (!isRecord(event)) return state
+  if (state?.version !== REPORT_LOG_VERSION || !Array.isArray(state.reports) || !Array.isArray(state.questions)) {
+    state = initProgressReportLog()
+  }
+  if (event.type === 'user/message') {
+    const question = readUserQuestion(event.data)
+    if (question === null) return state
+    const id = (state.questions.at(-1)?.id ?? 0) + 1
+    const questions = pruneReportQuestions([...state.questions, { id, ...question }], state.reports, id)
+    return { version: REPORT_LOG_VERSION, reports: state.reports, questions }
+  }
+  if (event.type !== RECORD_TYPE) return state
   const report = readReportData(event.data)
   if (report === null) return state
   if (state.reports.some((entry) => entry.id === report.id)) return state
   const previous = state.reports.at(-1)
   if (previous && report.at < previous.at) return state
+  const requestId = state.questions.at(-1)?.id ?? null
+  const reports = [...state.reports, { ...report, requestId }].slice(-REPORT_LOG_LIMIT)
+  const questions = pruneReportQuestions(state.questions, reports, requestId)
   return {
     version: REPORT_LOG_VERSION,
-    reports: [...state.reports, report].slice(-REPORT_LOG_LIMIT),
+    reports,
+    questions,
   }
 }
 

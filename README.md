@@ -6,13 +6,19 @@ Reports live in a dedicated **Progress reports** tab at the top of the session. 
 
 ## What you see
 
-- **A live panel while work is running**: current phase, turn/step, elapsed time, and a countdown to the next report. When an unchanged task settles into the two-minute rhythm, the panel says so.
-- **A newest-first history of report cards**. Each card shows its number, phase, turn/step, publication time, elapsed time, cadence, and a short natural-language update. For example:
+- **A live panel while work is running**: current phase, step, elapsed time, a countdown to the next report, and the number and short preview of the question being answered. When an unchanged task settles into the two-minute rhythm, the panel says so.
+- **History grouped by the real user question**. Each group shows a question number, a preview of the user's wording (up to 240 characters, then an ellipsis; attachments are counted but not copied), a Current badge, and its report count. The newest question comes first, the newest report comes first within its group, and numbering restarts at #1 for each question. For example:
 
-  > **Progress report #4** · Thinking · Turn 4 · Step 12 · 14:32:10
+  > **Question 2** · Current · 2 reports
+  > Group the progress reports by each question so I can tell which request they belong to.
+  >
+  > **Progress report #2** · Thinking · Step 12 · 14:32:10
   > Checking the command entry point and log format to find out why the old reporting logic is still being shown. Next I will fix the profile and load the new logic into the running host.
   > Elapsed 05:00 · Task unchanged; next report in about 2 minutes
+  >
+  > **Progress report #1** · Working · Step 8 · 14:30:40
 
+- **Legacy history**: v1.3.2 and earlier did not store which question a report belonged to. After upgrading, those records are grouped under “Earlier history” by their original turn, with a note that the original question was not kept. They are never mixed into a new question's group.
 - **Phases**: preparing, thinking, writing a response, executing, and reviewing results.
 - **Localized interface**: labels follow DSH's active language (Chinese or English). Stored report text keeps the wording and language it was generated in.
 - When the turn ends, the session stops, or the plugin is disabled, the live panel and countdown disappear; report history remains. A one-second display clock runs only while this tab is open, mounted, and the task is active.
@@ -63,10 +69,11 @@ For local development, the profile's `dsh.profile.bundles` must include `dsh-plu
 
 ## Implementation and privacy
 
-- `index.js` is the host half: it registers the `progressHeartbeat` live-state projection and the `progressHeartbeatLog` history projection (latest 200 reports), listens for session events and assistant stream frames, and appends a `plugin:progress-heartbeat/report` plugin record when a report is due.
+- `index.js` is the host half: it registers the `progressHeartbeat` live-state projection and the `progressHeartbeatLog` history projection (latest 200 reports with question attribution), listens for session events and assistant stream frames, and appends a `plugin:progress-heartbeat/report` plugin record when a report is due.
 - `lib.js` holds the side-effect-free projections, cadence/fallback policy, summary prompt, and parsers/validators.
 - `client.js` is loaded by DSH's `window.__ModuleLoader__`. It adds the dedicated tab through the `conversation.view` extension point; it does not patch DSH source or need a build step.
 - The plugin sends the **progress digest** needed for a report to the configured model provider and stores the short report plus task label in the session. It does not persist the full live reasoning buffer; how the rest of the conversation is stored remains governed by DSH's session policy. Consider your provider's data policy before sending project content.
+- To distinguish questions in the separate tab, the history projection stores a preview of at most **240 characters** from each real user question and its attachment count. It never copies attachment contents or sends these previews to the main or auxiliary model. Only questions with retained reports plus the current question are kept; older ones are pruned with the 200-report history limit.
 
 ## Development and verification
 
@@ -75,6 +82,6 @@ node --check index.js; node --check lib.js; node --check client.js
 node --test test/projection.test.js test/client.test.js
 ```
 
-Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, history projection, and rendering/localization of the independent view.
+Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view.
 
 See [docs/index.md](docs/index.md) for design notes and state shapes. 中文版：[README.zh.md](README.zh.md).

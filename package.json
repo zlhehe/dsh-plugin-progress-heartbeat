@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-progress-heartbeat",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "A dedicated DSH progress panel with plain-language reports about current thinking and work. The interval adapts from one to two minutes while a task stays unchanged.",
   "license": "MIT",
   "author": "zlhehe",
