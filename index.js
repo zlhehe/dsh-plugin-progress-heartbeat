@@ -28,6 +28,7 @@ import {
   progressReportLogProjection,
   setProgressPhase,
 } from './lib.js'
+import { installDshGo } from './go.js'
 
 export {
   progressHeartbeatProjection,
@@ -565,6 +566,11 @@ export class ProgressReporter {
 }
 
 export async function apply(ctx) {
+  installDshGo(ctx)
+  // The Web/Desktop host injects the projection services declared above.
+  // DSH Go's isolated plugin loader checks this half without those services;
+  // in that case still register the native bridge, but no reporter is needed.
+  if (typeof ctx.sessionProjections?.register !== 'function') return
   await ctx.sessionProjections.register(progressHeartbeatProjection)
   await ctx.sessionProjections.register(progressReportLogProjection)
   const reporter = new ProgressReporter(ctx)

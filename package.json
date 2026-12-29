@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-progress-heartbeat",
-  "version": "1.7.0",
+  "version": "1.10.0",
   "description": "专用的 DSH 进度面板：用自然语言汇报当前正在思考和处理的事项；任务保持不变时，汇报间隔会从 1 分钟自动调整为 2 分钟。",
   "license": "MIT",
   "author": "zlhehe",
@@ -23,12 +23,14 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./go": "./go.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
     "lib.js",
+    "go.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -40,7 +42,30 @@
   ],
   "scripts": {
     "test": "node --test",
-    "check": "node --check index.js && node --check lib.js && node --check client.js"
+    "check": "node --check index.js && node --check lib.js && node --check go.js && node --check client.js"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "进度汇报",
+      "en": "Progress reports"
+    },
+    "icon": "list",
+    "contributes": {
+      "panels": [
+        {
+          "id": "reports",
+          "title": {
+            "zh": "进度汇报",
+            "en": "Progress reports"
+          },
+          "icon": "list",
+          "placement": [
+            "session.tab"
+          ]
+        }
+      ]
+    }
   },
   "dsh": {
     "bundle": {

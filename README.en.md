@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | English
 
-A DSH Web GUI plugin that explains **what a long-running task is thinking about and doing**, in plain language — not just a generic “running” indicator.
+A progress-reporting plugin for **DSH Web/desktop and DSH Go** that explains **what a long-running task is thinking about and doing**, in plain language — not just a generic “running” indicator.
 
-Reports live in a dedicated **Progress reports** tab at the top of the session. They are not chat messages and are never injected into the main model's context.
+On DSH Web/desktop, reports live in a dedicated **Progress reports** tab at the top of the session. On DSH Go, the same reports appear in a native **Progress reports** panel with live status, full reports grouped by question, paging, and copying. Reports are not chat messages and are never injected into the main model's context.
 
 ## What you see
 
@@ -36,6 +36,13 @@ Reports live in a dedicated **Progress reports** tab at the top of the session. 
 - **Phases**: preparing, thinking, writing a response, executing, and reviewing results.
 - **Localized interface**: labels follow DSH's active language (Chinese or English). Stored report text keeps the wording and language it was generated in.
 - When the turn ends, the session stops, or the plugin is disabled, the live panel and countdown disappear; report history remains. A one-second display clock runs only while this tab is open, mounted, and the task is active.
+
+## Native DSH Go surface
+
+DSH Go does not load the browser UI in `client.js`. The plugin manifest (`dshGo` in `package.json`) and `go.js` expose native DSH Go surfaces backed by the same `progressHeartbeat` and `progressHeartbeatLog` projections. They do not create another history or call a model just because the UI is open:
+
+- **Progress reports tab**: a native panel on the conversation details page. It starts with an introduction, live status, and page overview, followed by a native timeline of oldest-to-newest reports grouped by question. Every report body is shown in full, without the short-text limit used for list titles and subtitles. Six reports are shown per page, with **Older reports**, **Newer reports**, and **Back to newest** controls; each report has a **Copy** action, and **Copy latest report** copies the newest one. Empty, idle, legacy-history, and Chinese/English states are covered.
+- **Host requirement**: the surface needs a compatible DSH Go native-plugin bridge that the App can reach over its HTTP routes. DSH Go draws the panel from the manifest's declarative views; plugin code still runs on the host. The plugin does not register a composer strip, so while work is running in DSH Go the reports entry point is the **Progress reports** tab on the conversation details page.
 
 ## Where the wording comes from
 
@@ -81,21 +88,28 @@ No settings are required and there are no third-party runtime dependencies. If a
 
 For local development, the profile's `dsh.profile.bundles` must include `dsh-plugin-progress-heartbeat`; the included `cordis.patch.yml` inserts the host entry `progress-heartbeat`.
 
+### Installing in DSH Go
+
+With an Android local engine that permits plugin installation, open **Settings → Plugins → Installed → Import from device** in DSH Go and pick `progress-heartbeat-1.10.0.tgz`, generated from this package. Check its name and version before installing. If a package with the same name is already installed, uninstall the old version before importing. For another installation source, confirm that the installed version includes the `dshGo` contributions, then open **Progress reports** on the conversation details page.
+
+Manifest, view, and simulated-host checks do not replace a real App test; native rendering still needs confirmation on DSH Go with a reachable bridge. When developing from source, manifest changes are re-read automatically, while changes to `go.js` need a DSH Go host engine restart.
+
 ## Implementation and privacy
 
 - `index.js` is the host half: it registers the `progressHeartbeat` live-state projection and the `progressHeartbeatLog` history projection (latest 200 reports with question attribution), listens for session events and assistant stream frames, and appends a `plugin:progress-heartbeat/report` plugin record when a report is due.
 - `lib.js` holds the side-effect-free projections, cadence/fallback policy, summary prompt, and parsers/validators.
 - `client.js` is loaded by DSH's `window.__ModuleLoader__`. It adds the dedicated tab through the `conversation.view` extension point; it does not patch DSH source or need a build step.
+- `go.js` is the native DSH Go adapter: inside `ctx.inject(['dshGo'])` it registers the `reports` panel, maps existing projections into a v2 timeline view and its data, and handles paging and copying. It adds no projections, report timers, or model calls.
 - The plugin sends the **progress digest** needed for a report to the configured model provider and stores the short report plus task label in the session. It does not persist the full live reasoning buffer; how the rest of the conversation is stored remains governed by DSH's session policy. Consider your provider's data policy before sending project content.
 - To distinguish questions in the separate tab, the history projection stores a preview of at most **240 characters** from each real user question and its attachment count. It never copies attachment contents or sends these previews to the main or auxiliary model. Only questions with retained reports plus the current question are kept; older ones are pruned with the 200-report history limit.
 
 ## Development and verification
 
 ```powershell
-node --check index.js; node --check lib.js; node --check client.js
-node --test test/projection.test.js test/client.test.js
+node --check index.js; node --check lib.js; node --check go.js; node --check client.js
+node --test
 ```
 
-Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view. Browser tests also cover the chronological timeline, one jump mark per question, jumping precisely to that question's first report, previews and the active marker, opening at the bottom and following new reports only while the reader stays at the bottom, the layout that omits the removed title/explanation/privacy badge/count hint and keeps only the report scrollport and jump rail, and the independent scrollport contract that leaves room for the composer.
+Tests cover projection folding and validation, parsing/fallback of natural-language summaries, one-to-two-minute backoff for a stable task, return to one minute after a change, retries, plugin records, attribution to real user questions and bounded pruning, legacy fallback, and grouped rendering/localization of the independent view. Browser tests also cover the chronological timeline, one jump mark per question, jumping precisely to that question's first report, previews and the active marker, opening at the bottom and following new reports only while the reader stays at the bottom, the layout that omits the removed title/explanation/privacy badge/count hint and keeps only the report scrollport and jump rail, and the independent scrollport contract that leaves room for the composer. `test/dsh-go.test.js` uses the official DSH Go plugin SDK test host to check the manifest, bilingual native views, full report bodies in the v2 timeline, paging, copy effects, projection updates, clock refresh, and unsubscription. The manifest and views should also pass the SDK's `check.mjs --load` check.
 
 See [docs/index.en.md](docs/index.en.md) for design notes and state shapes. 中文版：[README.md](README.md).
